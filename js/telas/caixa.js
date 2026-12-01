@@ -345,8 +345,8 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
       <div class="err" id="err"></div><button class="btn ok cheio" id="ecok">Salvar</button></div>`, { nivel: 2 });
     $("#ecok", s).onclick = async (ev) => {
       const nome = $("#ecn", s).value.trim(), tel = $("#ect", s).value.trim();
-      if (!nome) return ($("#err", s).textContent = "Coloque o nome do cliente.");
-      if (tel.replace(/\D/g, "").length < 10) return ($("#err", s).textContent = "Coloque o telefone com DDD.");
+      if (p.tipo !== "balcao" && !nome) return ($("#err", s).textContent = "Coloque o nome do cliente.");
+      if (p.tipo !== "balcao" && tel.replace(/\D/g, "").length < 10) return ($("#err", s).textContent = "Coloque o telefone com DDD.");
       ev.currentTarget.disabled = true;
       const cliente = { ...c, nome, telefone: tel };
       if (p.tipo === "entrega") Object.assign(cliente, { endereco: $("#ece", s).value.trim(), bairro: $("#ecb", s).value.trim(), referencia: $("#ecr", s).value.trim() });
@@ -446,7 +446,7 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
       const e = $("#err", s);
       if (!itens.length) return (e.textContent = "Coloque pelo menos um item.");
       const cliente = { nome: $("#nom", s).value.trim(), telefone: $("#tel", s).value.trim() };
-      if (!cliente.nome) return (e.textContent = "Coloque o nome do cliente.");
+      if (tipo !== "balcao" && !cliente.nome) return (e.textContent = "Coloque o nome do cliente."); // balcão: nome e telefone são opcionais
       if (tipo !== "balcao" && cliente.telefone.replace(/\D/g, "").length < 10) return (e.textContent = "Coloque o telefone do cliente com DDD.");
       if (tipo === "entrega") Object.assign(cliente, { endereco: $("#end", s).value.trim(), bairro: $("#bai", s).value || geo?.bairro || "", referencia: $("#ref", s).value.trim() }, geo ? { lat: geo.lat, lng: geo.lng, distanciaKm: geo.distanciaKm, area: geo.area, cep: geo.cep } : {});
       if (tipo === "entrega" && !cliente.endereco) return (e.textContent = "Coloque o endereço.");
