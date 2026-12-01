@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { execSync } from "node:child_process";
+import { execSync, execFileSync } from "node:child_process";
 import { caminhoSeguro } from "../agente-impressao/atualizador.js";
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -22,12 +22,20 @@ try {
   if (sujo) falha(`Há mudanças no agente que ainda não foram commitadas:\n${sujo}\nFaça o commit (ou descarte) antes de liberar, para o que você assina ser igual ao que está no GitHub.`);
 } catch { /* sem git: segue */ }
 
+// Assina exatamente o que está COMMITADO no GitHub (HEAD), e não os arquivos da pasta: no Windows a pasta pode ter
+// quebra de linha diferente (CRLF) e o caixa receberia arquivos que não batem com a assinatura.
+let comGit = true;
+try { execSync("git rev-parse --is-inside-work-tree", { cwd: raiz, stdio: "pipe" }); } catch { comGit = false; }
+const conteudo = (c) => (comGit ? execFileSync("git", ["show", `HEAD:agente-impressao/${c}`], { cwd: raiz, maxBuffer: 100e6 }) : readFileSync(join(agente, c)));
 const lista = (base = "") => readdirSync(join(agente, base)).flatMap((n) => {
   const rel = base ? `${base}/${n}` : n;
   return statSync(join(agente, rel)).isDirectory() ? (n === "node_modules" || n === "anterior" || n.startsWith(".") ? [] : lista(rel)) : [rel];
 });
-const arquivos = lista().filter(caminhoSeguro).sort().map((caminho) => ({ caminho, sha256: createHash("sha256").update(readFileSync(join(agente, caminho))).digest("hex") }));
-const versao = readFileSync(join(agente, "agente.js"), "utf8").match(/VERSAO = "([^"]+)"/)?.[1];
+const nomes = comGit
+  ? execFileSync("git", ["ls-tree", "-r", "--name-only", "HEAD", "agente-impressao/"], { cwd: raiz, encoding: "utf8" }).split("\n").filter(Boolean).map((p) => p.replace(/^agente-impressao\//, ""))
+  : lista();
+const arquivos = nomes.filter(caminhoSeguro).sort().map((caminho) => ({ caminho, sha256: createHash("sha256").update(conteudo(caminho)).digest("hex") }));
+const versao = conteudo("agente.js").toString("utf8").match(/VERSAO = "([^"]+)"/)?.[1];
 if (!versao) falha("Não achei a VERSAO em agente-impressao/agente.js.");
 
 const manifesto = Buffer.from(JSON.stringify({ versao, criadoEm: new Date().toISOString(), arquivos }, null, 2) + "\n");
