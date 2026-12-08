@@ -52,7 +52,11 @@ export const whatsapp = onRequest(
       for (const entry of req.body?.entry || []) {
         for (const ch of entry.changes || []) {
           const v = ch.value || {};
-          if (v.metadata?.phone_number_id && v.metadata.phone_number_id !== WHATSAPP_PHONE_ID.value()) continue;
+          logger.info("webhook", { campo: ch.field, numero: v.metadata?.phone_number_id, mensagens: (v.messages || []).length, status: (v.statuses || []).length });
+          if (v.metadata?.phone_number_id && v.metadata.phone_number_id !== WHATSAPP_PHONE_ID.value()) {
+            logger.warn(`mensagem ignorada: veio para o número ${v.metadata.phone_number_id}, o robô está configurado para ${WHATSAPP_PHONE_ID.value()}`);
+            continue;
+          }
           const nomes = Object.fromEntries((v.contacts || []).map((c) => [c.wa_id, c.profile?.name || ""]));
           for (const s of v.statuses || []) {
             if (s.status === "failed") logger.error("WhatsApp não entregou a resposta", { para: s.recipient_id, erros: s.errors });
@@ -81,7 +85,7 @@ function textoDa(m) {
 
 async function receber(m, nomePerfil) {
   if (!m?.id || !m.from) return;
-  if (Number(m.timestamp) * 1000 < Date.now() - 10 * 60e3) return; // mensagem velha (reenvio atrasado)
+  if (Number(m.timestamp) * 1000 < Date.now() - 10 * 60e3) { logger.warn("mensagem velha ignorada", { de: m.from }); return; } // reenvio atrasado
   // Cada mensagem é atendida uma vez só, mesmo se o Meta mandar de novo.
   try {
     await db.collection("whatsapp_entrada").doc(m.id).create({ de: m.from, tipo: m.type, recebidoEm: Date.now() });
