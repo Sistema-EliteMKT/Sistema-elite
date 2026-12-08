@@ -54,6 +54,10 @@ export const whatsapp = onRequest(
           const v = ch.value || {};
           if (v.metadata?.phone_number_id && v.metadata.phone_number_id !== WHATSAPP_PHONE_ID.value()) continue;
           const nomes = Object.fromEntries((v.contacts || []).map((c) => [c.wa_id, c.profile?.name || ""]));
+          for (const s of v.statuses || []) {
+            if (s.status === "failed") logger.error("WhatsApp não entregou a resposta", { para: s.recipient_id, erros: s.errors });
+            else logger.info(`resposta ${s.status}`, { para: s.recipient_id });
+          }
           for (const m of v.messages || []) await receber(m, nomes[m.from] || "");
         }
       }
