@@ -7,7 +7,11 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function equipe() { return request.auth != null; }
+    // SÓ a conta da loja (pizzariaamarilis@elitemkt.com.br). Uma conta criada por outra pessoa NÃO é equipe.
+    // Se um dia precisar de outra conta de equipe, coloque o UID dela nesta lista (Firebase > Authentication > Usuários).
+    function equipe() { return request.auth != null && request.auth.uid in ['EPGiI5s0RXePKeliexOP218eu1q1']; }
+    function loja() { return get(/databases/$(database)/documents/config/loja).data; }
+    function numeroEntre(v, a, b) { return v is number && v >= a && v <= b; }
 
     // Dados da loja e cardápio: o cliente lê, só a equipe muda.
     match /config/loja { allow read: if true; allow write: if equipe(); }
@@ -32,7 +36,17 @@ service cloud.firestore {
         && request.resource.data.cliente.telefone is string && request.resource.data.cliente.telefone.size() >= 10
         && request.resource.data.itens is list
         && request.resource.data.itens.size() > 0
-        && request.resource.data.itens.size() <= 60
+        && request.resource.data.itens.size() <= 30
+        // só os campos que o cardápio manda (nada de "pago", "liberado", número etc.)
+        && request.resource.data.keys().hasOnly(['tipo', 'origem', 'cliente', 'itens', 'taxaEntrega', 'pagamento', 'obs', 'cupom', 'descontoCupom', 'taxaPendente', 'aberto', 'criadoEm', 'dia', 'status'])
+        && (!('taxaEntrega' in request.resource.data) || numeroEntre(request.resource.data.taxaEntrega, 0, 100))
+        && (!('descontoCupom' in request.resource.data) || numeroEntre(request.resource.data.descontoCupom, 0, 1000))
+        && request.resource.data.cliente.nome.size() <= 80
+        && (!('obs' in request.resource.data) || (request.resource.data.obs is string && request.resource.data.obs.size() <= 500))
+        // botão de emergência "Pausar pedidos online" e cardápio desligado: o banco recusa
+        && loja().get('onlinePausado', false) != true
+        && loja().get('aceitaOnline', true) != false
+        && loja().get('modoOnline', '') != 'fechado'
       );
     }
 

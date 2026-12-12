@@ -13,6 +13,7 @@ import { receber } from "./pagamento.js";
 import { abaFluxo } from "./fluxo.js";
 import { abrirConta, trocarMesaUI } from "./conta.js";
 import { garantirCupomNovo } from "./cupom-equipe.js";
+import { conferirPedidoOnline, excessoOnline, mesmoTelefone } from "../conferencia.js";
 import { abaPromocoes } from "./promocoes.js";
 import { barraOnline } from "./horario-ui.js";
 import { entregaPorRaio, localizador, kmTxt } from "../entrega.js";
@@ -43,6 +44,31 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
   // Põe o foco de volta na barra de busca depois de redesenhar a aba.
   const refocar = (el, sel) => { const n = $(sel, el); if (n) { n.focus(); const l = n.value.length; n.setSelectionRange(l, l); } };
 
+  // Pedido do cardápio online: confere o preço com o cardápio ANTES de imprimir. Suspeito não imprime sozinho.
+  // Muitos pedidos em poucos minutos: pausa a impressão automática (alguém pode estar tentando encher a impressora).
+  const conferidos = new Set();
+  let avisouExcesso = 0;
+  const conferirEImprimir = (p) => {
+    if (p.origem !== "online" || p.viaImpressa || p.status !== "novo") return;
+    if (p.liberado) return imprimirViaOnline(p); // alguém da equipe conferiu e aceitou
+    if (p.suspeito || conferidos.has(p.id)) return; // espera alguém conferir
+    if (!D.produtos.length) return; // cardápio ainda carregando: confere no próximo desenho
+    conferidos.add(p.id);
+    const c = conferirPedidoOnline(p);
+    const rep = mesmoTelefone(p, D.doDia || []);
+    const motivos = [...c.motivos, ...(rep >= 2 ? [`${rep + 1} pedidos do mesmo telefone em 15 minutos`] : [])];
+    if (motivos.length) {
+      store.salvar("pedidos", p.id, { suspeito: { motivos, em: Date.now() } }).catch(() => {});
+      bip(5); toast("⚠️ Pedido online com algo estranho. Confira antes de aceitar.", "ruim");
+      return;
+    }
+    if (excessoOnline(D.doDia || [])) {
+      if (Date.now() - avisouExcesso > 60e3) { avisouExcesso = Date.now(); bip(5); toast("🚨 Muitos pedidos online em poucos minutos: impressão automática pausada. Aceite um por um.", "ruim"); }
+      return;
+    }
+    imprimirViaOnline(p);
+  };
+
   const desenhar = () => {
     // Aviso sonoro de pedido online novo
     const novos = D.abertos.filter((p) => p.status === "novo");
@@ -50,7 +76,7 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
     chegaram.forEach((p) => vistos.add(p.id));
     if (chegaram.length && !primeira) { bip(3); toast("Pedido novo pelo cardápio online!", "bom"); }
     // Imprime a via de todo pedido online novo ainda sem papel (inclusive os que chegaram com o caixa fechado).
-    novos.forEach((p) => imprimirViaOnline(p));
+    novos.forEach(conferirEImprimir);
     primeira = false;
     if (!raiz.dataset.pronto) {
       raiz.dataset.pronto = "1";
@@ -193,6 +219,7 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
     const fim = !p.aberto;
     return `<article class="pedido ${p.status === "novo" ? "alerta" : ""}">
       <div class="pe-h"><b>#${esc(p.numero || "—")}</b><span class="pill ${p.tipo}">${TIPO[p.tipo]}</span><span class="muted">${hora(p.criadoEm)}</span></div>
+      ${p.suspeito && !p.liberado ? `<div class="suspeito">⚠️ <b>Confira antes de aceitar</b><br>${p.suspeito.motivos.map(esc).join("<br>")}<br><small>Ao aceitar, os preços são corrigidos para os do cardápio.</small></div>` : ""}
       <b class="pe-nome">${esc(c.nome || TIPO[p.tipo])}</b>
       ${p.tipo === "entrega" && c.endereco ? `<small class="muted">${esc(c.endereco)}${c.bairro ? " · " + esc(c.bairro) : ""}</small>` : ""}
       <small class="muted">${esc(pg.forma || "")}${pg.trocoPara ? ` · troco p/ ${brl(pg.trocoPara)}` : ""}${p.origem === "online" ? " · pelo app" : ""}${!fim && p.status !== "novo" ? ` · há ${minutos(p.criadoEm)} min` : ""}</small>
@@ -212,7 +239,17 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
   async function acaoPedido(acao, p) {
     if (!p) return;
     try {
-      if (acao === "aceitar") { await aceitarPedido(p, usuario); salvarCliente(p); toast("Aceito e enviado para impressão ✓", "bom"); }
+      if (acao === "aceitar") {
+        // Pedido online: sempre aceita com o preço do cardápio (corrige o que foi alterado no celular do cliente).
+        if (p.origem === "online") {
+          const c = conferirPedidoOnline(p);
+          if (!c.ok && !(await confirmar("Pedido com preço diferente do cardápio", `${c.motivos.join(" · ")}. Vou corrigir para o preço do cardápio antes de aceitar.`, { ok: "Corrigir e aceitar" }))) return;
+          const certo = { itens: c.corrigido.itens, taxaEntrega: c.corrigido.taxaEntrega, descontoCupom: c.corrigido.descontoCupom };
+          await store.salvar("pedidos", p.id, { ...certo, liberado: { por: usuario?.nome || "", em: Date.now(), corrigido: !c.ok } });
+          p = { ...p, ...certo };
+        }
+        await aceitarPedido(p, usuario); salvarCliente(p); toast("Aceito e enviado para impressão ✓", "bom");
+      }
       else if (acao === "recusar" || acao === "cancelar") {
         const motivo = await pedirTexto("Cancelar pedido", "Motivo (o cliente vê no acompanhamento)", { ok: "Cancelar pedido" });
         if (motivo == null) return;

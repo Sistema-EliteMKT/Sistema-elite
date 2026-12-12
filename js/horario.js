@@ -14,6 +14,7 @@ const janela = (tabela, dow) => { const h = tabela?.[dow]; return h && h.ativo !
 export function statusOnline(lj, agora = new Date()) {
   const dia = hoje(agora.getTime());
   const agoraMin = agora.getHours() * 60 + agora.getMinutes();
+  if (lj.onlinePausado) return { aberto: false, texto: "Pedidos online pausados no momento", motivo: "pausa" };
   if (lj.aceitaOnline === false || lj.modoOnline === "fechado") return { aberto: false, texto: "Fechado no momento", motivo: "fixo" };
   const ex = lj.excecaoHoje?.dia === dia ? lj.excecaoHoje : null;
   if (ex?.modo === "fechado") return { aberto: false, texto: "Fechado por hoje", motivo: "hoje" };

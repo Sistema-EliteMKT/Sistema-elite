@@ -1,5 +1,5 @@
 // Controles do horário do cardápio online: barra rápida (aba Pedidos) e quadro completo (Ajustes).
-import { $, $$, esc, toast, erro } from "../ui.js";
+import { confirmar, $, $$, esc, toast, erro } from "../ui.js";
 import { hoje } from "../ui.js";
 import { loja } from "../regras.js";
 import { store } from "../store.js";
@@ -20,10 +20,13 @@ export function barraOnline(el) {
       ${st.aberto ? `<button class="btn sec sm" data-h="fechar">Fechar agora</button>
         <span class="barra-hora"><input class="in" type="time" id="bhFim" value="${esc(st.ate || "")}" aria-label="Fechar às"><button class="btn ghost sm" data-h="fecharas">Fechar às</button></span>`
         : lj.modoOnline === "fechado" ? "" : `<button class="btn pri sm" data-h="abrir">Abrir agora</button>`}
-      ${mudadoHoje ? `<button class="btn ghost sm" data-h="normal">Voltar ao horário normal</button>` : ""}</div></div>`;
+      ${mudadoHoje ? `<button class="btn ghost sm" data-h="normal">Voltar ao horário normal</button>` : ""}
+      ${lj.onlinePausado ? `<button class="btn ok sm" data-h="despausar">▶️ Voltar a receber pedidos online</button>` : `<button class="btn perigo sm" data-h="pausar">⛔ Pausar pedidos online (emergência)</button>`}</div></div>`;
   const ok = (t) => toast(t, "bom");
   $$("[data-h]", el).forEach((b) => (b.onclick = () => {
     const a = b.dataset.h;
+    if (a === "pausar") return confirmar("Pausar pedidos online", "Ninguém consegue mandar pedido pelo cardápio até você liberar de novo. Use se estiverem chegando pedidos falsos.", { ok: "Pausar agora", perigo: true }).then((s) => s && store.salvar("config", "loja", { onlinePausado: true }).then(() => ok("Pedidos online pausados.")).catch(erro));
+    if (a === "despausar") return store.salvar("config", "loja", { onlinePausado: false }).then(() => ok("Pedidos online liberados.")).catch(erro);
     if (a === "fechar") gravarHoje({ modo: "fechado" }).then(() => ok("Cardápio fechado por hoje.")).catch(erro);
     else if (a === "abrir") gravarHoje({ modo: "aberto" }).then(() => ok("Cardápio aberto.")).catch(erro);
     else if (a === "normal") gravarHoje(null).then(() => ok("Voltou ao horário normal.")).catch(erro);

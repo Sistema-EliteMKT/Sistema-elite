@@ -393,3 +393,5 @@ html,body{max-width:100%;overflow-x:clip}
 
 .c-hero .promo-dia{margin:12px auto 4px;padding:10px 14px;border-radius:12px;background:#fff3c4;color:#000;font-weight:800;font-size:15px;line-height:1.35;max-width:34ch}
 .cupom-eq-t{font-size:20px;font-weight:900;margin-bottom:6px}
+
+.suspeito{background:#fdecea;border:2px solid #c62828;border-radius:10px;padding:8px 10px;color:#7f1d1d;font-size:13.5px;margin:6px 0;line-height:1.35}
