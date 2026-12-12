@@ -16,6 +16,7 @@ import { garantirCupomNovo } from "./cupom-equipe.js";
 import { conferirPedidoOnline, excessoOnline, mesmoTelefone } from "../conferencia.js";
 import { abaPromocoes } from "./promocoes.js";
 import { barraOnline } from "./horario-ui.js";
+import { pedidosAnteriores } from "./pedidos-anteriores.js";
 import { entregaPorRaio, localizador, kmTxt } from "../entrega.js";
 import { servicoDe } from "./garcom.js";
 import { abaMotoboys, abaImpressao, abaRelatorio, abaCardapio, abaAjustes, abaEquipe } from "./gestao.js";
@@ -184,7 +185,7 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
         ? `<div class="cl"><div class="n"><b>Mesa ${p.mesa} · ${esc(rotuloComanda(p))}${p.nome ? " · " + esc(p.nome) : ""}</b><small>${hora(p.criadoEm)} · ${esc(p.garcom || "")} · ${p.aberto ? (p.status === "conta" ? "pediu a conta" : "aberta") : "fechada"}</small></div><div class="v">${brl(subtotal(p))}${p.aberto ? `<button class="btn ghost sm" data-abrirmesa="${p.mesa}">Abrir mesa</button>` : ""}</div></div>`
         : cartao(p)).join("") || `<p class="vazio">Nada encontrado hoje.</p>`}</div>` : "";
     el.innerHTML = `${kpis()}
-      <div class="busca-ped"><input class="in" id="buscaPed" type="search" placeholder="🔎 Buscar pedido por nome, telefone, nº do pedido, comanda ou mesa" value="${esc(buscaPed)}" aria-label="Buscar pedido"></div>
+      <div class="busca-ped"><input class="in" id="buscaPed" type="search" placeholder="🔎 Buscar pedido por nome, telefone, nº do pedido, comanda ou mesa" value="${esc(buscaPed)}" aria-label="Buscar pedido"><button class="btn ghost sm" id="diasAnt" style="margin-top:6px">📅 Pedidos de dias anteriores</button></div>
       ${resultado}
       <div id="barraOnline"></div>
       <div class="novos-ped"><button class="btn pri grande" data-novo="entrega">🛵 Novo pedido · Delivery</button><button class="btn sec grande" data-novo="retirada">🥡 Novo pedido · Retirada</button><button class="btn ghost grande" data-novo="balcao">🧾 Balcão</button></div>
@@ -195,6 +196,7 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
       ${col("Concluídos", feitos, "Nenhum ainda.")}</div>`}`;
     barraOnline($("#barraOnline", el));
     $("#buscaPed", el).oninput = (e) => { buscaPed = e.target.value; abaPedidos(el); refocar(el, "#buscaPed"); };
+    $("#diasAnt", el).onclick = () => pedidosAnteriores();
     $("#limparBusca", el) && ($("#limparBusca", el).onclick = () => { buscaPed = ""; abaPedidos(el); });
     $$("[data-filtro]", el).forEach((b) => (b.onclick = () => { filtroTipo = b.dataset.filtro; abaPedidos(el); }));
     $$("[data-abrirmesa]", el).forEach((b) => (b.onclick = () => detalheMesa(+b.dataset.abrirmesa)));
