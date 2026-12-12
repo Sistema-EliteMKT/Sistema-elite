@@ -51,7 +51,7 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
   let avisouExcesso = 0;
   const conferirEImprimir = (p) => {
     if (p.origem !== "online" || p.viaImpressa || p.status !== "novo") return;
-    if (p.liberado) return imprimirViaOnline(p); // alguém da equipe conferiu e aceitou
+    if (p.liberado) return; // alguém da equipe aceitou: quem imprime é o próprio aceite (senão sai duas vezes)
     if (p.suspeito || conferidos.has(p.id)) return; // espera alguém conferir
     if (!D.produtos.length) return; // cardápio ainda carregando: confere no próximo desenho
     conferidos.add(p.id);

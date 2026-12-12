@@ -65,7 +65,7 @@ export function conferirPedidoOnline(p) {
 
 // Muitos pedidos online em pouco tempo (ou vários do mesmo telefone): pode ser alguém tentando encher a impressora.
 export function excessoOnline(pedidosDoDia, agora = Date.now()) {
-  const lim = Number(loja().limitePedidosOnline10min) || 10;
+  const lim = Number(loja().limitePedidosOnline10min) || 30; // pico normal de sábado: ~15
   const recentes = pedidosDoDia.filter((p) => p.origem === "online" && agora - (p.criadoEm || 0) < 10 * 60e3);
   return recentes.length > lim;
 }
