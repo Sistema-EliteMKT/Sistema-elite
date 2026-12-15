@@ -328,7 +328,7 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
       $$("[data-rm]", s).forEach((b) => (b.onclick = () => { itens.splice(+b.dataset.rm, 1); atualizar(); }));
       $$("[data-ed]", s).forEach((b) => (b.onclick = () => editarItem(itens[b.dataset.ed], "delivery", (novo) => { itens[b.dataset.ed] = novo; atualizar(); })));
     };
-    seletorProdutos($("#sel", s), (i) => { itens.push(i); atualizar(); }, { onde: "delivery" });
+    seletorProdutos($("#sel", s), (i) => { itens.push(i); atualizar(); }, { onde: "delivery", combos: true });
     $("#env", s).onclick = async (ev) => {
       if (!itens.length) return toast("Escolha os itens.");
       ev.currentTarget.disabled = true;
@@ -446,7 +446,7 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
       const sub = itens.reduce((x, i) => x + i.unit * i.qtd, 0);
       $("#sum", s).innerHTML = `<div><span>Itens</span><span>${brl(sub)}</span></div>${tipo === "entrega" ? `<div><span>Entrega</span><span>${brl(taxa())}</span></div>` : ""}<div class="t"><span>Total</span><span>${brl(sub + taxa())}</span></div>`;
     };
-    seletorProdutos($("#sel", s), (item) => { itens.push(item); toast(`+ ${item.qtd}x ${item.nome}`); atualizar(); }, { onde: "delivery" });
+    seletorProdutos($("#sel", s), (item) => { itens.push(item); toast(`+ ${item.qtd}x ${item.nome}`); atualizar(); }, { onde: "delivery", combos: true });
     $$("[data-t]", s).forEach((b) => (b.onclick = () => { tipo = b.dataset.t; atualizar(); }));
     ["#bai", "#pg"].forEach((q) => ($(q, s).onchange = atualizar));
     buscaNaLista($("#bai", s), { placeholder: "Buscar bairro (digite parte do nome)" });
@@ -629,7 +629,7 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
       $$("[data-rm]", s).forEach((b) => (b.onclick = () => { itens.splice(+b.dataset.rm, 1); atualizar(); }));
       $$("[data-ed]", s).forEach((b) => (b.onclick = () => editarItem(itens[b.dataset.ed], "mesa", (novo) => { itens[b.dataset.ed] = novo; atualizar(); })));
     };
-    seletorProdutos($("#sel", s), (i) => { itens.push(i); atualizar(); }, { onde: "mesa" });
+    seletorProdutos($("#sel", s), (i) => { itens.push(i); atualizar(); }, { onde: "mesa", combos: true });
     $(".x", s).onclick = voltar;
     $("#env", s).onclick = async () => {
       if (!itens.length) return toast("Escolha os itens.");

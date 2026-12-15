@@ -3,6 +3,7 @@
 import { $, $$, esc, brl, setasRolagem } from "../ui.js";
 import { D, vendeEm } from "../regras.js";
 import { montarItem } from "./item.js";
+import { combosAtivos, itemCombo, montarCombo } from "./combos.js";
 
 const sem = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
@@ -20,7 +21,8 @@ function abasDe(cats) {
   return abas;
 }
 
-export function seletorProdutos(el, aoAdicionar, { onde = "" } = {}) {
+// combos: true mostra a aba "🎉 Combos" (combos de confraternização) para o garçom e o caixa.
+export function seletorProdutos(el, aoAdicionar, { onde = "", combos = false } = {}) {
   let aba = null;
   let busca = "";
   let geral = false; // true: a busca olha todas as abas (botão "Buscar em todas")
@@ -29,7 +31,9 @@ export function seletorProdutos(el, aoAdicionar, { onde = "" } = {}) {
   const desenhar = () => {
     const prods = D.produtos.filter((p) => vendeEm(p, onde));
     const abas = abasDe(D.categorias.filter((c) => prods.some((p) => p.cat === c.id)));
-    if (!abas.some((a) => a.id === aba)) aba = abas[0]?.id;
+    const cbs = combos ? combosAtivos() : [];
+    if (cbs.length) abas.unshift({ id: "combos", nome: "🎉 Combos", cats: [] });
+    if (!abas.some((a) => a.id === aba)) aba = abas.find((a) => a.id !== "combos")?.id;
     const atual = abas.find((x) => x.id === aba);
     const q = sem(busca);
     let lista;
@@ -38,12 +42,15 @@ export function seletorProdutos(el, aoAdicionar, { onde = "" } = {}) {
       const escopo = geral ? prods : prods.filter((p) => atual?.cats.some((c) => c.id === p.cat));
       const achados = escopo.filter((p) => sem(p.nome + " " + p.desc).includes(q));
       lista = achados.map((p) => item(p, geral ? D.categorias.find((c) => c.id === p.cat)?.nome || "" : "")).join("");
+      if (geral || aba === "combos") lista = cbs.filter((c) => sem(`${c.nome} combo confraternizacao`).includes(q)).map(itemCombo).join("") + lista;
       // Abas (categorias) cujo nome combina com o que foi digitado: tocar abre a aba.
       const casa = (t) => { const n = sem(t); return n.includes(q) || (q.length > 4 && n.includes(q.slice(0, -1))); };
       const abasAchadas = abas.filter((a) => casa(a.nome) || a.cats.some((c) => casa(c.nome)));
       if (abasAchadas.length) lista = `<div class="cat-hits"><small class="muted">Abas encontradas</small>${abasAchadas.map((a) => `<button class="cat-hit" data-hit="${esc(a.id)}">📂 ${esc(a.nome)}<span>${prods.filter((p) => a.cats.some((c) => c.id === p.cat)).length} itens</span></button>`).join("")}</div>` + lista;
       if (!achados.length) lista += `<p class="vazio">Nenhum item ${geral ? "no cardápio" : `em ${esc(atual?.nome || "esta aba")}`}.</p>`;
       if (!geral) lista += `<button class="btn ghost cheio" id="geral">Buscar em todas as abas</button>`;
+    } else if (aba === "combos") {
+      lista = cbs.map(itemCombo).join("");
     } else {
       lista = (atual?.cats || []).map((c) => {
         const its = prods.filter((p) => p.cat === c.id).map((p) => item(p)).join("");
@@ -64,6 +71,7 @@ export function seletorProdutos(el, aoAdicionar, { onde = "" } = {}) {
     $$("[data-hit]", el).forEach((b) => (b.onclick = () => { aba = b.dataset.hit; busca = ""; geral = false; desenhar(); el.querySelector(".sel-lista")?.scrollTo?.(0, 0); }));
     // Trocar de aba com algo digitado: a busca continua, agora na aba nova.
     $$("[data-gc]", el).forEach((b) => (b.onclick = () => { aba = b.dataset.gc; geral = false; desenhar(); el.querySelector(".sel-lista")?.scrollTo?.(0, 0); }));
+    $$("[data-combo]", el).forEach((b) => (b.onclick = () => montarCombo(cbs.find((c) => c.id === b.dataset.combo), aoAdicionar, { onde })));
     $$("[data-gp]", el).forEach((b) => (b.onclick = () => {
       const p = D.produtos.find((x) => x.id === b.dataset.gp);
       // Sempre abre a janela do item (quantidade, observação rápida: copo com gelo, sem cebola…), no salão e no delivery/telefone.

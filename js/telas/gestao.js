@@ -11,6 +11,7 @@ import { FISCAL_PADRAO, REGIMES, faltaParaEmitir } from "../fiscal.js";
 import { cardHorario } from "./horario-ui.js";
 import { cardConsumo } from "./consumo.js";
 import { cardBairros } from "./bairros-ui.js";
+import { cardCombos } from "./combos.js";
 import { cardRelatorioContabil } from "./relatorio-contabil.js";
 import { abrirNfeEmpresa, cardNfeLista } from "./nfe-empresa.js";
 import { htmlCupom } from "../imprimir-navegador.js";
@@ -565,6 +566,7 @@ export function abaAjustes(el, { usuario } = {}) {
     <div class="card inteiro" id="cardHorario"></div>
     <div class="card inteiro" id="cardCupons"></div>
     <div class="card inteiro" id="cardBairros"></div>
+    <div class="card inteiro" id="cardCombos"></div>
 
     <div class="card inteiro" id="cardFiscal"><b>Nota fiscal (NFC-e)</b>
       <p class="muted pq">Emitida pelo Focus NFe, a partir do agente de impressão do caixa. Cada recebimento guarda os itens com NCM/CFOP/CSOSN, a forma de pagamento no código da nota e o CPF. Os dados ficam num cadastro só da equipe.</p>
@@ -575,6 +577,7 @@ export function abaAjustes(el, { usuario } = {}) {
   cardHorario($("#cardHorario", el));
   cardCupons($("#cardCupons", el));
   cardBairros($("#cardBairros", el));
+  cardCombos($("#cardCombos", el));
 
   // Nota fiscal: cadastro da empresa e tributação padrão (config/fiscal, só a equipe lê)
   // "Notas de hoje" só traz o dia do caixa e zera à meia-noite; aqui dá para escolher um dia anterior.

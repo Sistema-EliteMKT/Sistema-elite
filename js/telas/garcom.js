@@ -181,7 +181,7 @@ export function telaGarcom(raiz, usuario, sair) {
       if (igual) igual.qtd += item.qtd; else V.rascunho.push(item);
       toast(`+ ${item.qtd}x ${item.nome}`);
       barra();
-    }, { onde: "mesa" });
+    }, { onde: "mesa", combos: true });
     $("#ver", raiz).onclick = () => verPedido(c, barra);
     barra();
   }
