@@ -14,7 +14,8 @@ export const hoje = (t = Date.now()) => {
 };
 export const minutos = (t) => Math.max(0, Math.round((Date.now() - t) / 60000));
 export const numero = (s) => {
-  const n = parseFloat(String(s ?? "").replace(/\./g, "").replace(",", "."));
+  // "5,678,15" (vírgula no lugar do ponto) vira 5678,15: só a última vírgula é a dos centavos.
+  const n = parseFloat(String(s ?? "").replace(/\./g, "").replace(/,(?=.*,)/g, "").replace(",", "."));
   return Number.isFinite(n) ? n : 0;
 };
 export const valorCampo = (v) => (Number(v) || 0).toFixed(2).replace(".", ",");

@@ -437,7 +437,8 @@ export async function cancelarPedido(p, motivo, quem) {
 // ---------------------------------------------------------------------------
 export function itensFiscais(pedidos) {
   const lj = loja();
-  return pedidos.flatMap((p) => itensValidos(p)).map((i) => {
+  // Pizzas/refris do combo (R$ 0) não vão para a nota: a linha do combo leva o valor.
+  return pedidos.flatMap((p) => itensValidos(p)).filter((i) => !(i.comboDe && !(i.unit > 0))).map((i) => {
     const prod = produto(i.produtoId);
     const f = fiscalDoItem(D.fiscal, prod, categoria(prod?.cat));
     return { cod: i.produtoId || "", desc: i.nome, qtd: i.qtd, vUnit: dinheiro(i.unit), vTotal: dinheiro(i.unit * i.qtd), ...f };
@@ -491,6 +492,9 @@ export async function registrarPagamento(pedidos, valores, quem) {
   const pago = dinheiro(valores.pagamentos.reduce((s, x) => s + (Number(x.valor) || 0), 0));
   if (pago + 0.004 < total) throw new Error(`Falta receber ${(total - pago).toFixed(2).replace(".", ",")}.`);
   const troco = dinheiro(pago - total);
+  // Troco só sai do dinheiro: valor a mais no cartão/Pix é erro de digitação (ex.: 4015 em vez de 40,15).
+  const emDinheiro = dinheiro(valores.pagamentos.filter((x) => x.forma === "Dinheiro").reduce((s, x) => s + (Number(x.valor) || 0), 0));
+  if (troco > 0.004 && troco > emDinheiro + 0.004) throw new Error(`O valor passou ${troco.toFixed(2).replace(".", ",")} da conta. Troco só existe em dinheiro: confira o valor do cartão/Pix.`);
   const pid = novoId();
   const agora = Date.now();
   const mesa = pedidos[0].tipo === "mesa" ? pedidos[0].mesa : null;
