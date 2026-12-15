@@ -11,6 +11,7 @@ import { logger } from "firebase-functions";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import Anthropic from "@anthropic-ai/sdk";
+import { cfgReservas, cabe, horariosDoDia, agoraBR, dataBonita, mesasPara, dataValida, horaValida, SEGURA } from "./reservas.js";
 import { montarCardapio, textoCardapio, textoEntrega, calcularPedido, statusOnline, previsao, diaOperacional, brl, semAcento } from "./cardapio.js";
 
 initializeApp();
@@ -179,10 +180,14 @@ PRIMEIRA MENSAGEM DA CONVERSA
 Cumprimente e mande o link do cardápio online: ${lj.linkCardapio || CARDAPIO_PADRAO} — diga que por lá é rapidinho escolher e pedir. Diga também que, se preferir, pode pedir por aqui mesmo. Se a loja estiver fechada, avise o horário que abre. Se o cliente insistir em pedir pelo WhatsApp, atenda normalmente.
 
 RESERVAS E CONFRATERNIZAÇÕES
-Você não confirma reserva sozinho. Pegue: nome, data, horário, número de pessoas e se quer algum combo. Diga que a equipe vai confirmar aqui pelo WhatsApp.`;
+Reserva é para comer no salão. Peça: nome, data, horário, quantas pessoas e, se for grupo, se quer um combo de confraternização.
+- ANTES de oferecer um horário, chame ver_disponibilidade_reserva (data no formato AAAA-MM-DD; a data de hoje está no fim destas instruções) e ofereça só horários livres.
+- Quando o cliente escolher e confirmar os dados, chame criar_reserva. Ela fica como *pré-reserva*: NUNCA diga que está confirmada. Diga que a equipe vai confirmar por aqui pelo WhatsApp em breve.
+- "Como está minha reserva?": consultar_reserva.
+- Se não houver mais mesa no horário, ofereça outro horário ou outro dia. Mudar ou cancelar uma reserva já feita: peça para ligar${lj.telefone ? ` no ${lj.telefone}` : ""}.`;
   const cardapioTxt = `CARDÁPIO PARA ENTREGA E RETIRADA (o código entre [colchetes] é para as ferramentas; não mostre ao cliente)\n${textoCardapio(cd)}\n\nBAIRROS E TAXA DE ENTREGA\n${textoEntrega(lj)}`;
   const agora = new Date().toLocaleString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  const status = `AGORA: ${agora}. Situação da loja: ${st.texto}.${st.aberto ? "" : " A loja está FECHADA: tire dúvidas, mas avise que não dá para fazer pedido agora."}
+  const status = `HOJE: ${agoraBR().dia} (${agora}). Situação da loja: ${st.texto}.${st.aberto ? "" : " A loja está FECHADA: tire dúvidas, mas avise que não dá para fazer pedido agora."}
 Previsão: entrega ${previsao(lj, "entrega") || "a combinar"}, retirada ${previsao(lj, "retirada") || "a combinar"}.${lj.endereco ? ` Endereço da loja (retirada): ${lj.endereco}.` : ""}`;
   const combos = lj.combosAtivo !== false ? (lj.combos || COMBOS_PADRAO).filter((c) => c.ativo !== false && c.pizzas > 0) : [];
   const extra = [
@@ -237,13 +242,82 @@ const FERRAMENTAS = [
       required: ["itens", "tipo", "nome", "pagamento"],
     },
   },
+  {
+    name: "ver_disponibilidade_reserva",
+    description: "Mostra os horários com mesa livre para reservar em uma data, para um número de pessoas. Use antes de oferecer horário.",
+    input_schema: { type: "object", properties: { data: { type: "string", description: "AAAA-MM-DD" }, pessoas: { type: "integer", minimum: 1 } }, required: ["data", "pessoas"] },
+  },
+  {
+    name: "criar_reserva",
+    description: "Registra uma PRÉ-reserva (a equipe confirma depois). SÓ use depois que o cliente confirmou data, horário e número de pessoas.",
+    input_schema: {
+      type: "object",
+      properties: {
+        nome: { type: "string" }, data: { type: "string", description: "AAAA-MM-DD" }, hora: { type: "string", description: "HH:MM" },
+        pessoas: { type: "integer", minimum: 1 }, combo: { type: "string", description: "Nome do combo de confraternização, se quiser" }, obs: { type: "string", description: "Ex.: aniversário, cadeirinha de bebê" },
+      },
+      required: ["nome", "data", "hora", "pessoas"],
+    },
+  },
+  { name: "consultar_reserva", description: "Mostra as reservas futuras deste cliente e a situação de cada uma (aguardando, confirmada, recusada).", input_schema: { type: "object", properties: {} } },
   { name: "consultar_pedido", description: "Mostra a situação dos pedidos de hoje deste cliente (feitos pelo WhatsApp ou pelo cardápio online com o mesmo telefone). Use quando perguntar se está pronto, onde está, se já pode buscar.", input_schema: { type: "object", properties: {} } },
 ];
 
 const ETAPAS = { novo: "Recebido, aguardando a pizzaria aceitar", preparo: "Em preparo", pronto: "Pronto", saiu: "Saiu para entrega", concluido: "Concluído", cancelado: "Cancelado" };
 
+const SIT_RESERVA = { pendente: "aguardando a equipe confirmar", confirmada: "CONFIRMADA", recusada: "não foi possível confirmar", cancelada: "cancelada", concluida: "concluída", nao_veio: "não compareceu" };
+async function reservaFerramenta(nome, ent, ctx) {
+  const c = cfgReservas(ctx.cd.loja);
+  const tel = ctx.wa.replace(/^55(?=\d{10,11}$)/, "");
+  const ligue = ctx.cd.loja.telefone ? ` Peça para ligar no ${ctx.cd.loja.telefone}.` : "";
+  if (nome === "consultar_reserva") {
+    const hoje = agoraBR().dia;
+    const s = await db.collection("reservas").where("whatsapp", "==", ctx.wa).get();
+    const rs = s.docs.map((d) => d.data()).filter((r) => r.data >= hoje && !["concluida", "nao_veio"].includes(r.status)).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
+    if (!rs.length) return "Nenhuma reserva futura neste telefone." + ligue;
+    return rs.slice(0, 5).map((r) => `${dataBonita(r.data)} às ${r.hora}, ${r.pessoas} pessoa${r.pessoas > 1 ? "s" : ""}: ${SIT_RESERVA[r.status] || r.status}.`).join("\n");
+  }
+  if (!c.ativo) return "ERRO: as reservas estão desligadas no momento." + ligue;
+  const data = String(ent.data || "").trim(), pessoas = parseInt(ent.pessoas, 10) || 0;
+  if (!dataValida(data)) return "ERRO: data inválida. Use AAAA-MM-DD.";
+  const s = await db.collection("reservas").where("data", "==", data).get();
+  const doDia = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+  if (nome === "ver_disponibilidade_reserva") {
+    const hs = horariosDoDia(doDia, { data, pessoas }, c);
+    const livres = hs.filter((h) => h.ok).map((h) => h.hora);
+    if (!livres.length) return `${dataBonita(data)}, ${pessoas} pessoa${pessoas > 1 ? "s" : ""}: SEM horário livre. Motivo: ${hs[0]?.motivo || "lotado"}${hs.every((h) => !h.ok && h.motivo === hs[0].motivo) ? "" : " (varia por horário)"}.${ligue}`;
+    return `${dataBonita(data)}, ${pessoas} pessoa${pessoas > 1 ? "s" : ""}. Horários livres: ${livres.join(", ")}.${livres.length < hs.length ? ` Os outros horários entre ${c.inicio} e ${c.fim} estão lotados.` : ""} Cada reserva segura a mesa por ${Math.round(c.duracaoMin / 60 * 10) / 10} h.`;
+  }
+  // criar_reserva
+  const hora = String(ent.hora || "").trim(), nomeCliente = String(ent.nome || "").trim().slice(0, 80);
+  if (!nomeCliente) return "ERRO (reserva NÃO registrada): falta o nome.";
+  if (!horaValida(hora)) return "ERRO (reserva NÃO registrada): horário inválido. Use HH:MM.";
+  if (ctx.reservou) return "ERRO: já foi registrada uma reserva nesta resposta.";
+  // Trava contra quem tentaria segurar todas as mesas: poucas reservas ativas por telefone.
+  const minhas = (await db.collection("reservas").where("whatsapp", "==", ctx.wa).get()).docs.map((d) => d.data()).filter((r) => SEGURA(r) && r.data >= agoraBR().dia);
+  if (minhas.length >= 3) return `ERRO (reserva NÃO registrada): este telefone já tem ${minhas.length} reservas em aberto.${ligue}`;
+  if (minhas.some((r) => r.data === data && r.hora === hora)) return "ERRO: este telefone já tem uma reserva nesse dia e horário.";
+  const ref = db.collection("reservas").doc();
+  const doc = {
+    nome: nomeCliente, telefone: tel, whatsapp: ctx.wa, data, hora, pessoas, combo: String(ent.combo || "").trim().slice(0, 60), obs: String(ent.obs || "").trim().slice(0, 200),
+    status: "pendente", origem: "whatsapp", mesasNecessarias: mesasPara(pessoas, c), duracaoMin: c.duracaoMin, criadoEm: Date.now(),
+  };
+  // Dentro de uma transação: duas pessoas pedindo o mesmo horário ao mesmo tempo não passam das mesas.
+  const v = await db.runTransaction(async (t) => {
+    const atual = (await t.get(db.collection("reservas").where("data", "==", data))).docs.map((d) => ({ id: d.id, ...d.data() }));
+    const r = cabe(atual, { data, hora, pessoas }, c);
+    if (r.ok) t.set(ref, doc);
+    return r;
+  });
+  if (!v.ok) return `ERRO (reserva NÃO registrada): ${v.motivo}`;
+  ctx.reservou = ref.id;
+  logger.info("reserva criada pelo WhatsApp", { id: ref.id, data, hora, pessoas });
+  return `PRÉ-RESERVA REGISTRADA (ainda NÃO confirmada): ${nomeCliente}, ${dataBonita(data)} às ${hora}, ${pessoas} pessoa${pessoas > 1 ? "s" : ""}${doc.combo ? `, ${doc.combo}` : ""}. A equipe vai confirmar pelo WhatsApp.`;
+}
+
 async function usarFerramenta(nome, ent, ctx) {
   const cd = ctx.cd;
+  if (["ver_disponibilidade_reserva", "criar_reserva", "consultar_reserva"].includes(nome)) return reservaFerramenta(nome, ent, ctx);
   if (nome === "consultar_pedido") {
     // Pedidos de hoje com este telefone (WhatsApp ou cardápio online). Compara os 8 últimos dígitos (por causa do 9 na frente).
     const fim = (t) => String(t || "").replace(/\D/g, "").slice(-8);

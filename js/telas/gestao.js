@@ -12,6 +12,7 @@ import { cardHorario } from "./horario-ui.js";
 import { cardConsumo } from "./consumo.js";
 import { cardBairros } from "./bairros-ui.js";
 import { cardCombos } from "./combos.js";
+import { cardReservasConfig } from "./reservas-ui.js";
 import { cardAtendente } from "./atendente-ia.js";
 import { cardRelatorioContabil } from "./relatorio-contabil.js";
 import { abrirNfeEmpresa, cardNfeLista } from "./nfe-empresa.js";
@@ -568,6 +569,7 @@ export function abaAjustes(el, { usuario } = {}) {
     <div class="card inteiro" id="cardCupons"></div>
     <div class="card inteiro" id="cardBairros"></div>
     <div class="card inteiro" id="cardCombos"></div>
+    <div class="card inteiro" id="cardReservas"></div>
     <div class="card inteiro" id="cardAtendente"></div>
 
     <div class="card inteiro" id="cardFiscal"><b>Nota fiscal (NFC-e)</b>
@@ -580,6 +582,7 @@ export function abaAjustes(el, { usuario } = {}) {
   cardCupons($("#cardCupons", el));
   cardBairros($("#cardBairros", el));
   cardCombos($("#cardCombos", el));
+  cardReservasConfig($("#cardReservas", el));
   cardAtendente($("#cardAtendente", el));
 
   // Nota fiscal: cadastro da empresa e tributação padrão (config/fiscal, só a equipe lê)

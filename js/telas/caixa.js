@@ -19,10 +19,11 @@ import { barraOnline } from "./horario-ui.js";
 import { pedidosAnteriores } from "./pedidos-anteriores.js";
 import { entregaPorRaio, localizador, kmTxt } from "../entrega.js";
 import { servicoDe } from "./garcom.js";
+import { abaReservas, iniciarAvisoReservas, reservasPendentes } from "./reservas-ui.js";
 import { abaMotoboys, abaImpressao, abaRelatorio, abaCardapio, abaAjustes, abaEquipe } from "./gestao.js";
 
 const ABAS = [
-  ["pedidos", "Pedidos"], ["mesas", "Mesas"], ["fluxo", "Caixa"], ["motoboys", "Motoboys"], ["equipe", "Equipe"], ["relatorio", "Resumo"],
+  ["pedidos", "Pedidos"], ["mesas", "Mesas"], ["reservas", "Reservas"], ["fluxo", "Caixa"], ["motoboys", "Motoboys"], ["equipe", "Equipe"], ["relatorio", "Resumo"],
   ["impressao", "Impressoras"], ["cardapio", "Cardápio"], ["promocoes", "Promoções"], ["ajustes", "Ajustes"],
 ];
 const TIPO = { entrega: "Delivery", retirada: "Retirada", balcao: "Balcão" };
@@ -104,6 +105,7 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
     const cont = {
       pedidos: D.abertos.filter((p) => p.status === "novo").length,
       mesas: new Set(D.abertos.filter((p) => p.tipo === "mesa" && p.status === "conta").map((p) => p.mesa)).size,
+      reservas: reservasPendentes().length,
       impressao: D.impressoes.filter((j) => j.status === "erro").length,
       fluxo: D.caixa ? 0 : "!",
     };
@@ -149,7 +151,7 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
     if (!el || (porDados && aba === "ajustes")) return;
     if (porDados && el.contains(document.activeElement) && document.activeElement.matches("input,select,textarea")) return;
     const ctx = { usuario, admin };
-    ({ pedidos: abaPedidos, mesas: abaMesas, fluxo: abaFluxo, promocoes: abaPromocoes, motoboys: abaMotoboys, equipe: abaEquipe, impressao: abaImpressao, relatorio: abaRelatorio, cardapio: abaCardapio, ajustes: abaAjustes }[aba] || abaPedidos)(el, ctx);
+    ({ pedidos: abaPedidos, mesas: abaMesas, reservas: abaReservas, fluxo: abaFluxo, promocoes: abaPromocoes, motoboys: abaMotoboys, equipe: abaEquipe, impressao: abaImpressao, relatorio: abaRelatorio, cardapio: abaCardapio, ajustes: abaAjustes }[aba] || abaPedidos)(el, ctx);
   };
 
   // ------------------------------------------------------------------ Pedidos
@@ -639,9 +641,11 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
   }
 
   const parar = aoMudar(desenhar);
+  // Reserva esperando aceite: pop-up em qualquer aba, até alguém aceitar ou recusar.
+  const pararReservas = iniciarAvisoReservas(usuario, () => { aba = "reservas"; sessionStorage.setItem("se_aba", aba); atualizarAbas(); atualizarAba(); });
   delete raiz.dataset.pronto;
   desenhar();
   // O aviso de impressão parada depende da hora que passa, não só de mudanças no banco.
   const relogio = setInterval(() => { if (raiz.isConnected) { avisoImpressora(); const b = $("#barraOnline", raiz); if (b && aba === "pedidos") barraOnline(b); } }, 20000);
-  return () => { parar(); clearInterval(relogio); };
+  return () => { parar(); pararReservas(); clearInterval(relogio); };
 }

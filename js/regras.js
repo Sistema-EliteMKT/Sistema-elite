@@ -11,7 +11,7 @@ import { fiscalDoItem, tPagDe } from "./fiscal.js";
 // ---------------------------------------------------------------------------
 export const D = {
   loja: null, categorias: [], produtos: [], usuarios: [], motoboys: [],
-  abertos: [], doDia: [], impressoes: [], pagamentos: [], saidas: [], caixa: null, caixasDia: [], movimentos: [], fiscal: undefined, leve: true,
+  abertos: [], doDia: [], reservas: [], reservasErro: "", impressoes: [], pagamentos: [], saidas: [], caixa: null, caixasDia: [], movimentos: [], fiscal: undefined, leve: true,
   get pedidos() {
     const m = new Map();
     for (const p of [...this.doDia, ...this.abertos]) m.set(p.id, p);
@@ -77,6 +77,8 @@ function ligarPesados(dia) {
     store.ouvir("caixas", (docs) => { D.caixasDia = docs.filter((c) => c.status === "fechado").sort((a, b) => b.fechadoEm - a.fechadoEm); avisar(); }, ["dia", "==", dia]),
     store.ouvir("movimentos", (docs) => { D.movimentos = docs; avisar(); }, ["dia", "==", dia]),
     store.ouvir("saidas", (docs) => { D.saidas = docs.sort((a, b) => b.criadoEm - a.criadoEm); avisar(); }, ["dia", "==", dia]),
+    // Reservas: do mês passado em diante (calendário e aviso de reserva nova). Se as regras do banco ainda não liberam, só mostra o aviso na aba.
+    store.ouvir("reservas", (docs) => { D.reservas = docs; D.reservasErro = ""; avisar(); }, ["data", ">=", hoje(Date.now() - 35 * 86400e3)], (msg) => { D.reservasErro = String(msg || "erro"); avisar(); }),
   ];
 }
 
