@@ -1,5 +1,13 @@
 # Atendente do WhatsApp (IA)
 
+**Conexão com o WhatsApp: 360dialog** (parceiro oficial do Meta), número oficial da pizzaria em coexistência (continua no celular).
+- Webhook no 360dialog (API Settings do número): URL da função + cabeçalho `x-elite-chave` com a palavra secreta (`WHATSAPP_VERIFY_TOKEN`).
+- Segredos: `ANTHROPIC_API_KEY`, `DIALOG_API_KEY`, `WHATSAPP_VERIFY_TOKEN`.
+- Quando a equipe responde um cliente pelo celular, a IA fica 2 h sem responder esse cliente.
+- `ATENDENTE_SO_PARA` (arquivo `functions/.env.sistema-elite-amarilis`): modo teste, só responde esses números. Vazio = todo mundo.
+
+_(As instruções abaixo sobre token e app do Meta são da primeira versão, direto no Meta, e não valem mais.)_
+
 O cliente conversa no WhatsApp, a IA (Claude) atende pelo cardápio do banco e, quando o cliente confirma, o pedido entra no sistema igual a um pedido do cardápio online: sai a via no caixa, saem os papéis da cozinha, e o caixa aceita na tela. O pedido vem marcado com `viaWhatsapp: true`.
 
 - O preço é sempre calculado pelo cardápio do banco (`cardapio.js`). A IA não decide preço.

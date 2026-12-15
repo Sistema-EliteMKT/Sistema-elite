@@ -19,32 +19,28 @@ db.settings({ ignoreUndefinedProperties: true });
 
 // Segredos (nunca no repositório): firebase functions:secrets:set NOME
 const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
-const WHATSAPP_TOKEN = defineSecret("WHATSAPP_TOKEN");           // token do Meta (usuário do sistema)
-const WHATSAPP_APP_SECRET = defineSecret("WHATSAPP_APP_SECRET"); // chave secreta do app (Configurações > Básico)
-const WHATSAPP_VERIFY_TOKEN = defineSecret("WHATSAPP_VERIFY_TOKEN"); // palavra inventada, a mesma colada no Meta
-const WHATSAPP_PHONE_ID = defineString("WHATSAPP_PHONE_ID", { description: "Identificação do número de telefone no Meta" });
+const DIALOG_API_KEY = defineSecret("DIALOG_API_KEY");               // API Key do número no 360dialog
+const WHATSAPP_VERIFY_TOKEN = defineSecret("WHATSAPP_VERIFY_TOKEN"); // palavra secreta: vai no cabeçalho x-elite-chave do webhook no 360dialog
+// Modo teste: só responde estes números (separados por vírgula, com 55 e DDD). Vazio = responde todo mundo.
+const ATENDENTE_SO_PARA = defineString("ATENDENTE_SO_PARA", { default: "", description: "Modo teste: números que a IA responde (ex.: 5519992633010). Deixe vazio para atender todo mundo." });
 
 const MODELO = "claude-haiku-5-5";
-const GRAPH = "https://graph.facebook.com/v23.0";
+const DIALOG = "https://waba-v2.360dialog.io";
+const PAUSA_HUMANO = 2 * 3600e3; // equipe respondeu pelo celular: a IA fica quieta com esse cliente por 2 h
 const CONVERSA_EXPIRA = 3 * 3600e3; // 3 h parado: começa conversa nova
 const TRAVA = 90e3;
 
 // ------------------------------------------------------------ webhook
 export const whatsapp = onRequest(
-  { region: "southamerica-east1", timeoutSeconds: 120, memory: "512MiB", secrets: [ANTHROPIC_API_KEY, WHATSAPP_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN] },
+  { region: "southamerica-east1", timeoutSeconds: 120, memory: "512MiB", secrets: [ANTHROPIC_API_KEY, DIALOG_API_KEY, WHATSAPP_VERIFY_TOKEN] },
   async (req, res) => {
-    // 1) Verificação do Meta ao salvar o webhook.
-    if (req.method === "GET") {
-      const ok = req.query["hub.mode"] === "subscribe" && req.query["hub.verify_token"] === WHATSAPP_VERIFY_TOKEN.value();
-      return ok ? res.status(200).send(String(req.query["hub.challenge"] || "")) : res.sendStatus(403);
-    }
-    if (req.method !== "POST") return res.sendStatus(405);
+    if (req.method !== "POST") return res.sendStatus(req.method === "GET" ? 200 : 405);
 
-    // 2) Só aceita o que veio mesmo do Meta (assinatura com a chave secreta do app).
-    const assinatura = String(req.get("x-hub-signature-256") || "");
-    const esperado = "sha256=" + crypto.createHmac("sha256", WHATSAPP_APP_SECRET.value()).update(req.rawBody || "").digest("hex");
-    if (assinatura.length !== esperado.length || !crypto.timingSafeEqual(Buffer.from(assinatura), Buffer.from(esperado))) {
-      logger.warn("assinatura inválida");
+    // Só aceita o que veio do 360dialog: o webhook de lá manda o cabeçalho x-elite-chave com a palavra secreta.
+    const chave = Buffer.from(String(req.get("x-elite-chave") || ""));
+    const certa = Buffer.from(WHATSAPP_VERIFY_TOKEN.value());
+    if (chave.length !== certa.length || !crypto.timingSafeEqual(chave, certa)) {
+      logger.warn("webhook sem a chave certa");
       return res.sendStatus(401);
     }
 
@@ -53,9 +49,11 @@ export const whatsapp = onRequest(
         for (const ch of entry.changes || []) {
           const v = ch.value || {};
           logger.info("webhook", { campo: ch.field, numero: v.metadata?.phone_number_id, mensagens: (v.messages || []).length, status: (v.statuses || []).length });
-          if (v.metadata?.phone_number_id && v.metadata.phone_number_id !== WHATSAPP_PHONE_ID.value()) {
-            logger.warn(`mensagem ignorada: veio para o número ${v.metadata.phone_number_id}, o robô está configurado para ${WHATSAPP_PHONE_ID.value()}`);
-            continue;
+          // Coexistência: a equipe respondeu pelo app do celular. A IA fica quieta com esse cliente por um tempo.
+          for (const e of v.message_echoes || []) {
+            if (!e.to) continue;
+            await db.collection("whatsapp_conversas").doc(e.to).set({ humanoAte: Date.now() + PAUSA_HUMANO }, { merge: true });
+            logger.info("equipe respondeu pelo celular: IA pausada para este cliente", { cliente: e.to });
           }
           const nomes = Object.fromEntries((v.contacts || []).map((c) => [c.wa_id, c.profile?.name || ""]));
           for (const s of v.statuses || []) {
@@ -86,6 +84,8 @@ function textoDa(m) {
 async function receber(m, nomePerfil) {
   if (!m?.id || !m.from) return;
   if (Number(m.timestamp) * 1000 < Date.now() - 10 * 60e3) { logger.warn("mensagem velha ignorada", { de: m.from }); return; } // reenvio atrasado
+  const soPara = ATENDENTE_SO_PARA.value().split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean);
+  if (soPara.length && !soPara.includes(m.from)) { logger.info("modo teste: cliente fora da lista, a IA não responde", { de: m.from }); return; }
   // Cada mensagem é atendida uma vez só, mesmo se o Meta mandar de novo.
   try {
     await db.collection("whatsapp_entrada").doc(m.id).create({ de: m.from, tipo: m.type, recebidoEm: Date.now() });
@@ -96,12 +96,14 @@ async function receber(m, nomePerfil) {
   // Trava da conversa: se já tem alguém respondendo este cliente, deixa a mensagem na fila para ele.
   const pegou = await db.runTransaction(async (tx) => {
     const c = (await tx.get(ref)).data() || {};
+    if ((c.humanoAte || 0) > Date.now()) return "humano";
     const pend = [...(c.pendentes || []), msg];
     if ((c.ocupadoAte || 0) > Date.now()) { tx.set(ref, { pendentes: pend }, { merge: true }); return null; }
     tx.set(ref, { pendentes: [], ocupadoAte: Date.now() + TRAVA, ...(nomePerfil ? { nomePerfil } : {}) }, { merge: true });
     return { conversa: c, pend };
   });
   if (!pegou) return;
+  if (pegou === "humano") { logger.info("equipe atendendo este cliente: IA não responde", { de: m.from }); return; }
 
   let { conversa, pend } = pegou;
   try {
@@ -309,10 +311,10 @@ async function enviar(para, texto) {
   const partes = [];
   for (let t = String(texto); t.length; t = t.slice(4000)) partes.push(t.slice(0, 4000));
   for (const body of partes) {
-    const r = await fetch(`${GRAPH}/${WHATSAPP_PHONE_ID.value()}/messages`, {
+    const r = await fetch(`${DIALOG}/messages`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${WHATSAPP_TOKEN.value()}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ messaging_product: "whatsapp", to: para, type: "text", text: { body, preview_url: false } }),
+      headers: { "D360-API-KEY": DIALOG_API_KEY.value(), "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: para, type: "text", text: { body, preview_url: false } }),
     });
     if (!r.ok) logger.error("envio WhatsApp", r.status, await r.text());
   }
