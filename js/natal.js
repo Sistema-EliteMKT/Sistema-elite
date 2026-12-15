@@ -1,4 +1,4 @@
-// Tema de Natal: só enfeites (pisca-pisca, neve, gorro, faixa), sem mexer em dados nem em regras.
+// Tema de Natal: só enfeites (neve, luzinhas, faixa), sem mexer em dados nem em regras.
 // Liga sozinho de 1º de dezembro a 6 de janeiro. Para ver fora da época: ?natal=1 · para desligar no aparelho: ?natal=0
 (() => {
   const q = new URLSearchParams(location.search).get("natal");
@@ -7,48 +7,123 @@
   const d = new Date(), m = d.getMonth() + 1, dia = d.getDate();
   const epoca = m === 12 || (m === 1 && dia <= 6);
   if ((!epoca && q !== "1") || localStorage.getItem("se_natal") === "0") return;
-  document.documentElement.classList.add("natal");
+  const html = document.documentElement;
+  html.classList.add("natal");
+  const calmo = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const cores = ["#ff3b3b", "#ffd23f", "#3bd16f", "#4aa8ff", "#ff7ad9"];
+  // ---------- luzinhas: fio fino com lâmpadas quentes que brilham devagar ----------
   const luzes = document.createElement("div");
   luzes.className = "natal-luzes";
-  const n = Math.ceil(Math.max(innerWidth, 400) / 38) + 1;
-  luzes.innerHTML = `<svg viewBox="0 0 ${n * 38} 22" preserveAspectRatio="none"><path d="M0 3 ${Array.from({ length: n }, (_, i) => `Q ${i * 38 + 19} 14 ${(i + 1) * 38} 3`).join(" ")}" fill="none" stroke="#14331f" stroke-width="2"/></svg>` +
-    Array.from({ length: n }, (_, i) => `<i style="left:${i * 38 + 14}px;top:${i % 2 ? 9 : 7}px;color:${cores[i % cores.length]};background:${cores[i % cores.length]};animation-delay:${(i % 5) * 0.35}s"></i>`).join("");
+  const passo = 34, n = Math.ceil(Math.max(innerWidth, 400) / passo) + 1;
+  const tons = ["#ffd98a", "#fff3d6", "#ffc46b", "#ffe7b0"];
+  luzes.innerHTML = `<svg viewBox="0 0 ${n * passo} 18" preserveAspectRatio="none"><path d="M0 2 ${Array.from({ length: n }, (_, i) => `Q ${i * passo + passo / 2} 12 ${(i + 1) * passo} 2`).join(" ")}" fill="none" stroke="rgba(40,30,20,.55)" stroke-width="1.2"/></svg>` +
+    Array.from({ length: n }, (_, i) => `<i style="left:${i * passo + passo / 2 - 3}px;color:${tons[i % tons.length]};animation-delay:${((i * 7) % 11) * 0.27}s"></i>`).join("");
   document.body.appendChild(luzes);
 
-  // Neve: cheia no cardápio do cliente, leve nas telas da equipe (não atrapalha o trabalho).
-  const neve = document.createElement("div");
-  neve.className = "natal-neve";
-  const flocos = (qtd) => {
-    neve.innerHTML = "";
-    for (let i = 0; i < qtd; i++) {
-      const b = document.createElement("b"), t = 3 + Math.random() * 5;
-      b.style.cssText = `left:${Math.random() * 100}%;width:${t}px;height:${t}px;animation-duration:${7 + Math.random() * 9}s;animation-delay:${-Math.random() * 14}s;--dx:${-30 + Math.random() * 60}px`;
-      neve.appendChild(b);
-    }
-  };
-  document.body.appendChild(neve);
+  // ---------- neve em canvas: flocos de cristal + flocos macios, em camadas de profundidade ----------
+  const cv = document.createElement("canvas");
+  cv.className = "natal-neve";
+  cv.setAttribute("aria-hidden", "true");
+  document.body.appendChild(cv);
+  const ctx = cv.getContext("2d");
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  let W = 0, H = 0;
+  const medir = () => { W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  medir(); addEventListener("resize", medir);
 
-  const chapeu = (cls) => `<svg class="${cls}" viewBox="0 0 100 80" aria-hidden="true"><path d="M10 62C14 30 42 8 78 14c-10 8-14 20-12 34z" fill="#d62027"/><path d="M10 62C22 56 40 52 66 48c2 8 2 12 0 16-22 6-44 8-60 4z" fill="#fff"/><circle cx="80" cy="16" r="9" fill="#fff"/><path d="M30 24c10-6 22-9 34-8" stroke="#ff6a6f" stroke-width="3" fill="none" opacity=".7"/></svg>`;
+  // Desenha um floco de cristal (6 braços com galhos) uma vez, numa imagem que depois só é copiada.
+  const cristal = (tam, variante) => {
+    const c = document.createElement("canvas"), s = Math.ceil(tam * 2 + 6);
+    c.width = c.height = s * dpr;
+    const g = c.getContext("2d");
+    g.scale(dpr, dpr); g.translate(s / 2, s / 2);
+    g.strokeStyle = "rgba(255,255,255,.95)"; g.lineCap = "round";
+    g.shadowColor = "rgba(200,225,255,.9)"; g.shadowBlur = tam * 0.35;
+    g.lineWidth = Math.max(0.8, tam / 11);
+    for (let k = 0; k < 6; k++) {
+      g.save(); g.rotate((Math.PI / 3) * k);
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -tam); g.stroke();
+      const galhos = variante === 0 ? [0.45, 0.72] : variante === 1 ? [0.35, 0.6, 0.82] : [0.55];
+      for (const f of galhos) {
+        const l = tam * (variante === 2 ? 0.42 : 0.28) * (1.1 - f * 0.6);
+        g.beginPath(); g.moveTo(0, -tam * f); g.lineTo(-l, -tam * f - l * 0.9); g.moveTo(0, -tam * f); g.lineTo(l, -tam * f - l * 0.9); g.stroke();
+      }
+      if (variante === 2) { g.beginPath(); g.arc(0, -tam * 0.92, tam * 0.07, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill(); }
+      g.restore();
+    }
+    g.beginPath(); g.arc(0, 0, tam * 0.12, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill();
+    return { img: c, s };
+  };
+  const sprites = [6, 9, 13, 18].flatMap((t) => [0, 1, 2].map((v) => cristal(t, v)));
+  // Floco macio (bolinha com brilho suave): dá profundidade, os de perto ficam desfocados.
+  const macio = (() => {
+    const c = document.createElement("canvas"), s = 64;
+    c.width = c.height = s;
+    const g = c.getContext("2d"), r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.35, "rgba(255,255,255,.85)"); r.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = r; g.fillRect(0, 0, s, s);
+    return c;
+  })();
+
+  let flocos = [], alvo = 0;
+  const novo = (topo) => {
+    const z = Math.random(); // 0 = longe, 1 = perto
+    const tipo = Math.random() < 0.45 ? "cristal" : "macio";
+    const sp = sprites[Math.floor(Math.random() * sprites.length)];
+    return {
+      x: Math.random() * W, y: topo ? -30 - Math.random() * 60 : Math.random() * H, z, tipo, sp,
+      r: tipo === "macio" ? 1.2 + z * z * 6 : 0.4 + z * 0.55, // tamanho (macio em px; cristal = escala)
+      vy: 0.25 + z * 1.15 + Math.random() * 0.25, fase: Math.random() * Math.PI * 2, amp: 0.3 + z * 1.2,
+      rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.02, a: 0.35 + z * 0.6,
+    };
+  };
+  const ajustar = (qtd) => { alvo = qtd; while (flocos.length < qtd) flocos.push(novo(false)); flocos.length = Math.min(flocos.length, qtd); };
+
+  let t = 0, ultimo = performance.now();
+  const quadro = (agora) => {
+    const dt = Math.min(3, (agora - ultimo) / 16.7); ultimo = agora; t += dt;
+    ctx.clearRect(0, 0, W, H);
+    const vento = Math.sin(t / 260) * 0.6 + Math.sin(t / 97) * 0.25;
+    for (const f of flocos) {
+      f.y += f.vy * dt;
+      f.x += (Math.sin(t / 60 + f.fase) * f.amp * 0.35 + vento * (0.3 + f.z)) * dt;
+      f.rot += f.vr * dt;
+      if (f.y > H + 30 || f.x < -40 || f.x > W + 40) Object.assign(f, novo(true), { x: Math.random() * W });
+      ctx.globalAlpha = f.a;
+      if (f.tipo === "macio") { const r = f.r; ctx.drawImage(macio, f.x - r, f.y - r, r * 2, r * 2); }
+      else {
+        const s = f.sp.s * f.r;
+        ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot); ctx.drawImage(f.sp.img, -s / 2, -s / 2, s, s); ctx.restore();
+      }
+    }
+    ctx.globalAlpha = 1;
+    rodando = !document.hidden && !calmo ? requestAnimationFrame(quadro) : 0;
+  };
+  let rodando = 0;
+  const ligar = () => { if (!rodando && !document.hidden && !calmo && alvo) { ultimo = performance.now(); rodando = requestAnimationFrame(quadro); } };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { cancelAnimationFrame(rodando); rodando = 0; } else ligar(); });
+
+  // ---------- enfeites de cada tela ----------
   let modo = "";
   const decorar = () => {
-    const hero = document.querySelector(".c-hero-in");
     const cliente = !!document.querySelector(".c-hero");
-    const novo = cliente ? "cliente" : "equipe";
-    if (novo !== modo) { modo = novo; flocos(cliente ? 46 : 14); document.documentElement.classList.toggle("natal-equipe", !cliente); }
+    const agora = cliente ? "cliente" : "equipe";
+    if (agora !== modo) {
+      modo = agora;
+      html.classList.toggle("natal-equipe", !cliente);
+      // Cliente: neve cheia. Equipe (caixa/garçom): neve leve, para não atrapalhar.
+      ajustar(cliente ? (innerWidth < 600 ? 110 : 170) : (innerWidth < 600 ? 22 : 35));
+      ligar();
+    }
+    const hero = document.querySelector(".c-hero-in");
     if (hero && !hero.querySelector(".natal-faixa")) {
-      hero.insertAdjacentHTML("afterbegin", chapeu("natal-chapeu"));
-      hero.querySelector(".facts")?.insertAdjacentHTML("beforebegin", `<div class="natal-faixa">🎄 Feliz Natal! 🎅<small>Que a sua mesa tenha muita pizza, alegria e gente querida por perto.</small></div>`);
-      hero.parentElement.insertAdjacentHTML("afterbegin", `<div class="natal-estrelas" aria-hidden="true"><span style="left:8%;top:60px;font-size:20px">✦</span><span style="left:90%;top:70px;font-size:16px;animation-delay:.6s">✦</span><span style="left:18%;top:230px;font-size:13px;animation-delay:1.1s">✦</span><span style="left:84%;top:250px;font-size:22px;animation-delay:.3s">✦</span></div>`);
+      hero.querySelector(".facts")?.insertAdjacentHTML("beforebegin", `<div class="natal-faixa"><span class="natal-t">Feliz Natal</span><small>Que a sua mesa tenha muita pizza, alegria e gente querida por perto.</small></div>`);
+      hero.parentElement.insertAdjacentHTML("afterbegin", `<div class="natal-brilhos" aria-hidden="true">${Array.from({ length: 14 }, (_, i) => `<span style="left:${(i * 37) % 96 + 2}%;top:${(i * 53) % 88 + 4}%;animation-delay:${(i % 7) * 0.5}s;transform:scale(${0.6 + (i % 4) * 0.25})"></span>`).join("")}</div>`);
     }
     const menu = document.querySelector("#menu");
-    if (menu && !document.querySelector(".natal-rodape")) menu.insertAdjacentHTML("afterend", `<div class="natal-rodape">🎁 Boas festas! 🎄<br><small>A Pizzaria Amarílis deseja um Natal de paz e muita fartura.</small></div>`);
-    // Caixa: gorrinho no logo · Garçom: gorrinho no nome e saudação
-    const logo = document.querySelector(".p-loja img, .p-loja > b");
-    if (logo && !document.querySelector(".p-loja .natal-chapeu-mini")) logo.insertAdjacentHTML("afterend", chapeu("natal-chapeu-mini"));
-    const g = document.querySelector(".g-top .who");
-    if (g && !g.querySelector(".natal-chapeu-g")) { g.insertAdjacentHTML("afterbegin", chapeu("natal-chapeu-g")); const s = g.querySelector("small"); if (s) s.textContent = "🎄 " + s.textContent; }
+    if (menu && !document.querySelector(".natal-rodape")) menu.insertAdjacentHTML("afterend", `<div class="natal-rodape"><span class="natal-t">Boas festas</span><small>A Pizzaria Amarílis deseja a você um Natal de paz e muita fartura.</small></div>`);
+    const g = document.querySelector(".g-top .who small");
+    if (g && !g.dataset.natal) { g.dataset.natal = "1"; g.textContent = "✦ Feliz Natal · " + g.textContent; }
   };
   new MutationObserver(decorar).observe(document.body, { childList: true, subtree: true });
   decorar();

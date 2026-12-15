@@ -1,42 +1,38 @@
 /* Tema de Natal: só vale com html.natal (js/natal.js liga de 1º/12 a 6/1). */
-:root{--nat-verde:#14633a;--nat-verde-2:#0e4a2b;--nat-ouro:#f2c14e;--nat-vermelho:#a3141c}
+:root{--nat-verde:#0f5132;--nat-verde-2:#0a3a24;--nat-ouro:#e7c27a;--nat-ouro-2:#b8913f}
 
-/* pisca-pisca no topo de todas as telas */
-.natal-luzes{position:fixed;left:0;right:0;top:0;height:22px;z-index:9998;pointer-events:none;overflow:hidden}
-.natal-luzes svg{position:absolute;left:0;top:0;width:100%;height:22px}
-.natal-luzes i{position:absolute;width:9px;height:13px;border-radius:50% 50% 50% 50% / 40% 40% 60% 60%;box-shadow:0 0 10px 3px currentColor;animation:natal-pisca 1.8s infinite ease-in-out}
-@keyframes natal-pisca{0%,100%{opacity:1}50%{opacity:.45}}
+/* luzinhas quentes no topo */
+.natal-luzes{position:fixed;left:0;right:0;top:0;height:18px;z-index:9998;pointer-events:none;overflow:hidden}
+.natal-luzes svg{position:absolute;left:0;top:0;width:100%;height:18px}
+.natal-luzes i{position:absolute;top:6px;width:6px;height:8px;border-radius:50% 50% 45% 45%;background:currentColor;box-shadow:0 0 6px 2px currentColor,0 0 16px 5px rgba(255,200,110,.35);animation:natal-brilho 3.2s infinite ease-in-out}
+@keyframes natal-brilho{0%,100%{opacity:1}50%{opacity:.35}}
 
-/* neve */
-.natal-neve{position:fixed;inset:0;z-index:9997;pointer-events:none;overflow:hidden}
-.natal-neve b{position:absolute;top:-12px;background:#fff;border-radius:50%;opacity:.85;animation:natal-cai linear infinite}
-html.natal-equipe .natal-neve b{opacity:.55;background:#cfe6ff}
-@keyframes natal-cai{to{transform:translateY(110vh) translateX(var(--dx,20px))}}
-@media (prefers-reduced-motion:reduce){.natal-neve{display:none}.natal-luzes i{animation:none}}
+/* neve (canvas por cima de tudo, sem pegar toque) */
+.natal-neve{position:fixed;inset:0;width:100vw;height:100vh;z-index:9997;pointer-events:none}
+html.natal-equipe .natal-neve{opacity:.7}
 
-/* cardápio do cliente */
-html.natal .c-hero{background:linear-gradient(180deg,#7d0f16 0%,#a3141c 55%,#8a1017 100%)}
-html.natal .c-hero .pat{opacity:.22}
-html.natal .c-hero-in{padding-top:40px;position:relative}
-.natal-chapeu{position:absolute;top:22px;left:calc(50% - 22px);width:78px;transform:rotate(-8deg);z-index:2;filter:drop-shadow(0 3px 3px rgba(0,0,0,.35));pointer-events:none}
-.natal-faixa{margin:14px auto 0;max-width:420px;background:linear-gradient(180deg,#1b7a46,#0e4a2b);border:2px solid var(--nat-ouro);border-radius:14px;padding:10px 14px;color:#fff;font-weight:800;font-size:15px;line-height:1.3;box-shadow:0 4px 12px rgba(0,0,0,.3)}
-.natal-faixa small{display:block;font-weight:600;opacity:.92;font-size:13px;margin-top:2px}
-.natal-estrelas{position:absolute;inset:0;pointer-events:none}
-.natal-estrelas span{position:absolute;color:var(--nat-ouro);text-shadow:0 0 8px rgba(242,193,78,.9);animation:natal-pisca 2.4s infinite}
-html.natal .c-cats{border-bottom:2px solid var(--nat-verde)}
+/* cardápio do cliente: noite de Natal elegante */
+html.natal .c-hero{background:radial-gradient(120% 90% at 50% 0%,#a3141c 0%,#7a0d13 55%,#4e070b 100%)}
+html.natal .c-hero .pat{opacity:.12}
+html.natal .c-hero-in{position:relative}
+.natal-brilhos{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.natal-brilhos span{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff6dc;box-shadow:0 0 6px 2px rgba(231,194,122,.9);animation:natal-brilho 3.6s infinite ease-in-out}
+.natal-t{display:block;font-family:Marcellus,serif;font-weight:400;letter-spacing:.06em;font-size:24px;background:linear-gradient(180deg,#fff7e2,#e7c27a 60%,#b8913f);-webkit-background-clip:text;background-clip:text;color:transparent}
+.natal-faixa{margin:16px auto 2px;max-width:420px;padding:12px 18px;border-radius:16px;text-align:center;color:#fff;background:linear-gradient(180deg,rgba(15,81,50,.92),rgba(10,58,36,.92));border:1px solid rgba(231,194,122,.75);box-shadow:0 10px 26px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.12);backdrop-filter:blur(4px)}
+.natal-faixa small{display:block;font-size:13px;font-weight:500;opacity:.9;margin-top:2px}
+html.natal .c-cats{border-bottom:1px solid var(--nat-ouro)}
 html.natal .c-cats .chip[aria-pressed="true"]{background:var(--nat-verde);border-color:var(--nat-verde);color:#fff}
-html.natal .c-sec h2{color:var(--nat-verde);display:flex;align-items:center;gap:8px}
-html.natal .c-sec h2::before{content:"";flex:none;width:34px;height:30px;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 30'><path d='M17 15c-5-9-13-8-15-3 3 6 11 7 15 3z' fill='%2314633a'/><path d='M17 15c5-9 13-8 15-3-3 6-11 7-15 3z' fill='%231b7a46'/><path d='M17 15c-2 5 0 10 2 13 1-4 2-9-2-13z' fill='%2314633a' opacity='.9'/><circle cx='15' cy='16' r='3.2' fill='%23c4161c'/><circle cx='20' cy='17' r='3' fill='%23a3141c'/><circle cx='17.5' cy='13.5' r='2.4' fill='%23d62027'/></svg>") center/contain no-repeat}
-html.natal .cartbar button{background:linear-gradient(180deg,#1b7a46,#0e4a2b);border:2px solid var(--nat-ouro);color:#fff}
+html.natal .c-sec h2{color:var(--nat-verde)}
+html.natal .c-sec h2::after{content:"";display:block;width:64px;height:2px;margin-top:6px;background:linear-gradient(90deg,var(--nat-ouro),transparent)}
+html.natal .cartbar button{background:linear-gradient(180deg,#136640,#0a3a24);border:1px solid var(--nat-ouro);color:#fff;box-shadow:0 8px 20px rgba(10,58,36,.35)}
 html.natal .cartbar .q{background:var(--nat-ouro);color:var(--nat-verde-2)}
-.natal-rodape{text-align:center;padding:18px 12px 90px;color:var(--nat-verde);font-weight:800}
+.natal-rodape{text-align:center;padding:22px 12px 96px;color:var(--nat-verde)}
+.natal-rodape .natal-t{background:linear-gradient(180deg,#1b7a4b,#0a3a24);-webkit-background-clip:text;background-clip:text}
+.natal-rodape small{display:block;font-weight:600;opacity:.8}
 
-/* telas da equipe (caixa e garçom): enfeite discreto, sem atrapalhar */
-html.natal-equipe{padding-top:12px}
-html.natal-equipe .p-top{border-bottom:3px solid var(--nat-verde);background-image:linear-gradient(90deg,rgba(20,99,58,.06),rgba(163,20,28,.06))}
+/* telas da equipe (caixa e garçom): toque discreto, sem atrapalhar */
+html.natal-equipe body{padding-top:10px}
+html.natal-equipe .p-top{border-bottom:2px solid var(--nat-ouro);background-image:linear-gradient(90deg,rgba(15,81,50,.07),rgba(163,20,28,.05))}
 html.natal-equipe #abas .chip[aria-pressed="true"]{background:var(--nat-verde);border-color:var(--nat-verde);color:#fff}
-html.natal-equipe .p-loja{position:relative}
-.natal-chapeu-mini{position:absolute;left:58px;top:-14px;width:38px;transform:rotate(-8deg);pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
-html.natal-equipe .g-top{background:linear-gradient(90deg,#9e1219,#c4161c 50%,#14633a 140%);border-bottom:3px solid var(--nat-ouro)}
-html.natal-equipe .g-top .who{position:relative;padding-left:40px}
-.natal-chapeu-g{position:absolute;left:0;top:2px;width:34px;transform:rotate(-8deg);filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
+html.natal-equipe .g-top{background:linear-gradient(100deg,#8e1118 0%,#b3141c 55%,#0f5132 140%);border-bottom:2px solid var(--nat-ouro)}
+html.natal-equipe .g-top .who small{color:#f3dca6}
