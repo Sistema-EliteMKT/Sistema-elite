@@ -300,6 +300,13 @@ async function atender(wa, conversa, novas, nomePerfil) {
   const velha = !conversa.ultimaEm || conversa.ultimaEm < Date.now() - CONVERSA_EXPIRA;
   let historico = [];
   if (!velha) try { historico = JSON.parse(conversa.historico || "[]"); } catch { historico = []; }
+  // O "pensamento" da IA só vale dentro da mesma resposta (o prompt muda a cada mensagem, com a hora).
+  // Nas mensagens antigas ele sai, senão a API recusa a conversa.
+  historico = historico.map((h) => {
+    if (h.role !== "assistant" || !Array.isArray(h.content)) return h;
+    const c = h.content.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking");
+    return { ...h, content: c.length ? c : "(ok)" };
+  });
   const intro = historico.length ? "" : `[Início de conversa. Nome no perfil do WhatsApp: ${nomePerfil || "não informado"}.]\n`;
   historico.push({ role: "user", content: intro + novas.map((n) => n.texto).join("\n") });
 
