@@ -153,14 +153,14 @@ function montarItem(cd, e) {
   let segundo = null;
   if (e.segundo_sabor_id) {
     segundo = cd.porId.get(String(e.segundo_sabor_id));
-    if (!segundo || segundo.tipo !== "pizza" || !vendeDelivery(segundo) || grupoPizza(cd, segundo) !== grupoPizza(cd, p))
-      throw new Error(`O segundo sabor "${e.segundo_sabor_id}" não combina com ${p.nome} (meio a meio só com sabores do mesmo tipo).`);
+    if (!segundo || segundo.tipo !== "pizza" || !vendeDelivery(segundo) || !grupoPizza(cd, segundo))
+      throw new Error(`O segundo sabor "${e.segundo_sabor_id}" não existe como pizza.`);
     if (segundo.id === p.id) segundo = null;
     else if (tam === "B" && !segundo.precoBroto) throw new Error(`A pizza ${segundo.nome} não tem tamanho média.`);
   }
   let borda = null;
   if (e.borda && !/^sem/i.test(String(e.borda))) {
-    if (grupoPizza(cd, p) !== "salgada") throw new Error("Borda só para pizza salgada.");
+    if (grupoPizza(cd, p) !== "salgada" && !(segundo && grupoPizza(cd, segundo) === "salgada")) throw new Error("Borda só para pizza salgada.");
     borda = (lj.bordas || []).find((b) => semAcento(b.nome) === semAcento(e.borda)) || (lj.bordas || []).find((b) => semAcento(b.nome).includes(semAcento(e.borda)));
     if (!borda) throw new Error(`Borda "${e.borda}" não existe. Bordas: ${(lj.bordas || []).map((b) => b.nome).join(", ") || "nenhuma"}.`);
   }

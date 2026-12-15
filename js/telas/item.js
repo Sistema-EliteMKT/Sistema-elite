@@ -5,8 +5,9 @@ import { $, $$, esc, brl, abrirSheet, fecharSheet, cabecalhoSheet, numero, valor
 import { D, loja, categoria, setorDe, produto, vendeEm, alterarItem, naoImprime, naoCobraServico, leveJunto } from "../regras.js";
 
 const grupo = (p) => categoria(p.cat)?.grupoPizza || "";
+// Meio a meio vale entre qualquer pizza (salgada com doce também).
 const saboresPossiveis = (p, onde) =>
-  D.produtos.filter((x) => x.tipo === "pizza" && grupo(x) === grupo(p) && vendeEm(x, onde));
+  D.produtos.filter((x) => x.tipo === "pizza" && grupo(x) && vendeEm(x, onde));
 
 // Promoção em que o cliente escolhe N itens (ex.: 2 sabores): nomes digitados + produtos das categorias marcadas.
 export function itensDaEscolha(p) {
@@ -33,8 +34,9 @@ export function montarItem(p, aoAdicionar, { onde = "", rapido = false, inicial 
   // Meia porção: liga/desliga em Ajustes (padrão: vende na mesa, não vende no delivery/retirada).
   const meiaLiberada = onde === "mesa" ? loja().meiaPorcaoMesa !== false : !!loja().meiaPorcaoDelivery;
   const meia = !pizza && Number(p.precoMeia) > 0 && meiaLiberada;
-  const bordas = grupo(p) === "salgada" ? loja().bordas || [] : [];
   const outros = pizza ? saboresPossiveis(p, onde).filter((x) => x.id !== p.id) : [];
+  // Borda só existe em pizza salgada: aparece se este sabor (ou o 2º, no meio a meio) for salgado.
+  const bordas = grupo(p) === "salgada" || outros.some((x) => grupo(x) === "salgada") ? loja().bordas || [] : [];
   let qtd = inicial?.qtd || 1;
 
   const s = abrirSheet(`${cabecalhoSheet(pizza ? `Pizza ${p.nome}` : (cat?.prefixo || "") + p.nome, p.desc)}<div class="sh-b">
@@ -50,9 +52,9 @@ export function montarItem(p, aoAdicionar, { onde = "", rapido = false, inicial 
         <input class="in" id="s2q" type="search" placeholder="Buscar sabor (ex.: calabresa)" autocomplete="off" aria-label="Buscar o 2º sabor">
         <small class="muted" id="s2atual"></small>
         <div class="s2lista" id="s2lista"></div></div>` : ""}
-      ${bordas.length ? `<div class="grp">Borda</div><div class="opts">
+      ${bordas.length ? `<div id="bordaBox"${grupo(p) === "salgada" ? "" : " hidden"}><div class="grp">Borda</div><div class="opts">
         <label class="opt"><input type="radio" name="bor" value="" checked><span>Sem borda</span></label>
-        ${bordas.map((b, i) => `<label class="opt"><input type="radio" name="bor" value="${i}"><span>${esc(b.nome)}</span><em>+ ${brl(b.preco)}</em></label>`).join("")}</div>` : ""}
+        ${bordas.map((b, i) => `<label class="opt"><input type="radio" name="bor" value="${i}"><span>${esc(b.nome)}</span><em>+ ${brl(b.preco)}</em></label>`).join("")}</div></div>` : ""}
     ` : ""}
     ${p.escolha?.n ? `<div class="grp">${esc(p.escolha.titulo || `Escolha ${p.escolha.n}`)} <small>marque ${p.escolha.n}${p.escolha.n > 1 ? "" : ""}</small></div><div class="opts dois">${itensDaEscolha(p).map((o) =>
       `<label class="opt"><input type="checkbox" name="es" value="${esc(o)}"><span>${esc(o)}</span></label>`).join("")}</div>` : ""}
@@ -76,7 +78,7 @@ export function montarItem(p, aoAdicionar, { onde = "", rapido = false, inicial 
   const ler = () => {
     const tam = broto || meia ? val("tam") : "G";
     const segundo = val("ns") === "2" ? produto($("#s2sel", s)?.value) : null;
-    const bi = val("bor");
+    const bi = $("#bordaBox", s)?.hidden ? null : val("bor");
     return {
       tam, segundo, borda: bi === "" || bi == null ? null : bordas[+bi], opcao: val("op"),
       escolhidos: $$('input[name="es"]:checked', s).map((i) => i.value),
@@ -96,6 +98,11 @@ export function montarItem(p, aoAdicionar, { onde = "", rapido = false, inicial 
     $("#ap", s).textContent = brl(criar(p, ler()).unit * qtd);
     const s2 = $("#s2", s);
     if (s2) s2.hidden = val("ns") !== "2";
+    const bb = $("#bordaBox", s);
+    if (bb) {
+      const seg = val("ns") === "2" ? produto($("#s2sel", s)?.value) : null;
+      bb.hidden = !(grupo(p) === "salgada" || (seg && grupo(seg) === "salgada"));
+    }
     $$("[data-livre]", s).forEach((t) => (t.hidden = !$(`input[name="ad"][value="${t.dataset.livre}"]`, s).checked));
   };
   // 2º sabor do meio a meio: busca por sabor, ingrediente ou aba; as pizzas aparecem agrupadas por aba.
@@ -111,7 +118,8 @@ export function montarItem(p, aoAdicionar, { onde = "", rapido = false, inicial 
       const q = semAc($("#s2q", s).value.trim());
       // Casa pelo sabor/ingrediente ou pelo nome da aba (aceita "especial" para a aba "Especiais").
       const daAba = (o) => { const n = semAc(categoria(o.cat)?.nome); return n.includes(q) || (q.length > 4 && n.includes(q.slice(0, -1))); };
-      const ach = outros.filter((o) => !q || semAc(`${o.nome} ${o.desc}`).includes(q) || daAba(o));
+      const media = val("tam") === "B"; // pizza média: só os sabores que têm tamanho médio
+      const ach = outros.filter((o) => (!media || o.precoBroto) && (!q || semAc(`${o.nome} ${o.desc}`).includes(q) || daAba(o)));
       const cats = [...new Set(ach.map((o) => o.cat))];
       $("#s2lista", s).innerHTML = cats.map((c) => `<h4 class="sel-sec">${esc(categoria(c)?.nome || "")}</h4>` + ach.filter((o) => o.cat === c).map((o) =>
         `<button type="button" class="s2opt" data-s2="${esc(o.id)}"><span>${esc(o.nome)}</span><b>${brl(o.preco)}</b></button>`).join("")).join("") || `<p class="vazio">Nenhum sabor encontrado.</p>`;
@@ -120,6 +128,11 @@ export function montarItem(p, aoAdicionar, { onde = "", rapido = false, inicial 
     };
     s2._marcar = marcar;
     $("#s2q", s).addEventListener("input", lista);
+    $$('input[name="tam"]', s).forEach((i) => i.addEventListener("change", () => {
+      const x = outros.find((o) => o.id === s2.value);
+      if (val("tam") === "B" && x && !x.precoBroto) s2.value = outros.find((o) => o.precoBroto)?.id || "";
+      lista();
+    }));
     $("#s2q", s).addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
     lista();
   }

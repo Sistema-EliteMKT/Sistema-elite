@@ -22,7 +22,13 @@ export function telaCardapio(raiz) {
   const desenhar = () => {
     const lj = loja();
     const cats = D.categorias.filter((c) => D.produtos.some((p) => p.cat === c.id && vendeEm(p, "delivery")));
-    cat = cat && cats.some((c) => c.id === cat) ? cat : cats[0]?.id;
+    // Atalhos no topo: as pizzas (salgadas, especiais e doces) ficam num atalho só, "Pizzas"; o resto, um por categoria.
+    const atalhos = [];
+    for (const c of cats) {
+      if (c.grupoPizza) { if (!atalhos.some((x) => x.pizza)) atalhos.push({ id: c.id, nome: "Pizzas", pizza: true }); }
+      else atalhos.push({ id: c.id, nome: c.nome });
+    }
+    cat = cat && atalhos.some((c) => c.id === cat) ? cat : atalhos[0]?.id;
     const rolou = $(".c-cats .chips", raiz)?.scrollLeft || 0;
     raiz.innerHTML = `
       <header class="c-hero"><div class="pat" aria-hidden="true"></div><div class="c-hero-in">
@@ -33,7 +39,7 @@ export function telaCardapio(raiz) {
       </div></header>
       <div class="c-wrap">
         <div id="acomp"></div>
-        <div class="c-cats"><div class="chips">${cats.map((c) => `<button class="chip" data-c="${esc(c.id)}" aria-pressed="${c.id === cat}">${esc(c.nome)}</button>`).join("")}</div></div>
+        <div class="c-cats"><div class="chips">${atalhos.map((c) => `<button class="chip" data-c="${esc(c.id)}" aria-pressed="${c.id === cat}">${esc(c.nome)}</button>`).join("")}</div></div>
         <div id="menu">${cats.map((c) => secao(c)).join("") || `<p class="vazio">Cardápio ainda não cadastrado.</p>`}</div>
         ${rodapeMarca()}
       </div>
