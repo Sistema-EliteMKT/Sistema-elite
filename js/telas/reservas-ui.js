@@ -29,10 +29,21 @@ async function checarCapacidade(r, c) {
 export async function aceitarReserva(r, usuario) {
   const c = cfgReservas(loja());
   if (!(await checarCapacidade(r, c))) return false;
-  await store.salvar("reservas", r.id, { status: "confirmada", confirmadoEm: Date.now(), confirmadoPor: usuario?.nome || "" });
+  // A equipe diz em qual mesa (ou mesas) o grupo vai ficar; pode deixar em branco e definir depois.
+  const mesa = await pedirTexto("Em qual mesa vai ficar?", "Número da mesa (ex.: 20 ou 20, 21, 22). Pode deixar em branco.", { valor: r.mesaNum || "", ok: "Aceitar reserva" });
+  if (mesa == null) return false;
+  await store.salvar("reservas", r.id, { status: "confirmada", confirmadoEm: Date.now(), confirmadoPor: usuario?.nome || "", mesaNum: mesa });
   toast("Reserva confirmada ✓", "bom");
   return true;
 }
+export async function trocarMesaReserva(r) {
+  const mesa = await pedirTexto(`Mesa de ${r.nome}`, "Número da mesa (ex.: 20 ou 20, 21, 22). Deixe em branco para tirar.", { valor: r.mesaNum || "", ok: "Salvar mesa" });
+  if (mesa == null) return false;
+  await store.salvar("reservas", r.id, { mesaNum: mesa });
+  toast(mesa ? `Mesa ${mesa} ✓` : "Mesa retirada", "bom");
+  return true;
+}
+const mesaTxt = (r) => String(r.mesaNum || "").trim();
 export async function recusarReserva(r, usuario) {
   const motivo = await pedirTexto("Recusar reserva", "Motivo (para avisar o cliente)", { ok: "Recusar" });
   if (motivo == null) return false;
@@ -49,27 +60,30 @@ const textoZap = (r) => {
 const linkZap = (r) => (foneWa(r) ? `https://wa.me/${foneWa(r)}?text=${encodeURIComponent(textoZap(r))}` : "");
 
 // ---------------------------------------------------------------- cartão de uma reserva
-function cartao(r, c) {
+function cartao(r, c, { somenteVer = false } = {}) {
   const [rot, cor] = SIT[r.status] || [r.status, ""];
   const lotou = r.status === "pendente" && !cabe(todas(), { data: r.data, hora: r.hora, pessoas: r.pessoas, ignorarId: r.id }, c, SEM_PRAZO).ok;
-  const zap = (r.status === "confirmada" || r.status === "recusada") ? linkZap(r) : "";
-  const acoes = r.status === "pendente"
+  const zap = !somenteVer && (r.status === "confirmada" || r.status === "recusada") ? linkZap(r) : "";
+  const ativa = r.status === "pendente" || r.status === "confirmada";
+  const mesaLinha = ativa ? `<small class="rs-mesa ${mesaTxt(r) ? "" : "sem"}">🪑 ${mesaTxt(r) ? `Mesa ${esc(mesaTxt(r))}` : "Mesa ainda não definida"}</small>` : "";
+  const acoes = somenteVer ? "" : r.status === "pendente"
     ? `<button class="btn ok" data-ra="aceitar" data-id="${r.id}">Aceitar</button><button class="btn ghost" data-ra="recusar" data-id="${r.id}">Recusar</button>`
     : r.status === "confirmada"
       ? `<button class="btn ok sm" data-ra="chegou" data-id="${r.id}">Chegou</button><button class="btn ghost sm" data-ra="naoveio" data-id="${r.id}">Não veio</button><button class="btn ghost sm" data-ra="cancelar" data-id="${r.id}">Cancelar</button>`
       : "";
   return `<article class="rs-card rs-${r.status}">
     <div class="rs-h"><b class="rs-hora">${esc(r.hora)}</b><span class="rs-quem"><b>${esc(r.nome)}</b><small>${r.pessoas} pessoa${r.pessoas > 1 ? "s" : ""} · ${mesasPara(r.pessoas, c)} mesa${mesasPara(r.pessoas, c) > 1 ? "s" : ""}</small></span><span class="pill ${cor}">${rot}</span></div>
+    ${mesaLinha}
     ${r.combo ? `<small>🎉 ${esc(r.combo)}</small>` : ""}
     ${r.obs ? `<small class="obs">Obs: ${esc(r.obs)}</small>` : ""}
-    <small class="muted">${esc(r.telefone || "")} · ${ORIGEM[r.origem] || ""}${r.confirmadoPor ? ` · aceita por ${esc(r.confirmadoPor)}` : ""}${r.motivo ? ` · motivo: ${esc(r.motivo)}` : ""}</small>
-    ${lotou ? `<small class="ruim-txt">⚠️ Já não cabe mais nas mesas desse horário. Confira antes de aceitar.</small>` : ""}
-    <div class="rs-a">${acoes}${zap ? `<a class="btn sec sm" href="${esc(zap)}" target="_blank" rel="noopener">💬 Avisar no WhatsApp</a>` : ""}${["pendente", "confirmada"].includes(r.status) ? `<button class="btn ghost sm" data-ra="editar" data-id="${r.id}">Editar</button>` : ""}</div>
+    ${somenteVer ? "" : `<small class="muted">${esc(r.telefone || "")} · ${ORIGEM[r.origem] || ""}${r.confirmadoPor ? ` · aceita por ${esc(r.confirmadoPor)}` : ""}${r.motivo ? ` · motivo: ${esc(r.motivo)}` : ""}</small>`}
+    ${lotou && !somenteVer ? `<small class="ruim-txt">⚠️ Já não cabe mais nas mesas desse horário. Confira antes de aceitar.</small>` : ""}
+    <div class="rs-a">${acoes}${zap ? `<a class="btn sec sm" href="${esc(zap)}" target="_blank" rel="noopener">💬 Avisar no WhatsApp</a>` : ""}${!somenteVer && ativa ? `<button class="btn ghost sm" data-ra="mesa" data-id="${r.id}">🪑 ${mesaTxt(r) ? "Trocar mesa" : "Definir mesa"}</button><button class="btn ghost sm" data-ra="editar" data-id="${r.id}">Editar</button>` : ""}</div>
   </article>`;
 }
 
 // ---------------------------------------------------------------- a aba
-export function abaReservas(el, { usuario } = {}) {
+export function abaReservas(el, { usuario, somenteVer = false } = {}) {
   const c = cfgReservas(loja());
   const rs = todas();
   const naFila = rs.filter((r) => SEGURA(r));
@@ -99,19 +113,19 @@ export function abaReservas(el, { usuario } = {}) {
         <div class="rs-mes"><button class="btn ghost sm" data-mm="-1" aria-label="Mês anterior">‹</button><b>${MESES[estado.mes]} ${estado.ano}</b><button class="btn ghost sm" data-mm="1" aria-label="Próximo mês">›</button><button class="btn ghost sm" data-hoje>Hoje</button></div>
         <div class="rs-sem">${DIAS_CURTO.map((d) => `<span>${d}</span>`).join("")}</div>
         <div class="rs-grade">${celulas.join("")}</div>
-        <small class="muted">O número é de reservas no dia. 🟠 = aguardando aceite. A barra mostra quanto das ${c.mesas} mesas reservadas está ocupado.</small>
+        <small class="muted">Dias em cinza: sem reserva. O número é de reservas no dia. 🟠 = aguardando aceite. A barra mostra quanto das ${c.mesas} mesas reservadas está ocupado.</small>
       </section>
       <section class="card rs-dia-painel">
         <div class="card-h"><div><b>${dataBonita(estado.dia)}</b><small class="muted"> ${res.reservas ? `${res.reservas} reserva${res.reservas > 1 ? "s" : ""} · ${res.pessoas} pessoas · até ${res.pico}/${c.mesas} mesas${res.pico > c.mesas ? ` <b class="ruim-txt">⚠️ passou do limite</b>` : ""}` : "nenhuma reserva"}</small></div>
-          <button class="btn pri" id="rsNova">+ Nova reserva</button></div>
-        ${ativos.map((r) => cartao(r, c)).join("") || `<p class="vazio">Nenhuma reserva ativa neste dia.</p>`}
-        ${outros.length ? `<details class="track-itens"><summary>Recusadas, canceladas e concluídas (${outros.length})</summary>${outros.map((r) => cartao(r, c)).join("")}</details>` : ""}
+          ${somenteVer ? "" : `<button class="btn pri" id="rsNova">+ Nova reserva</button>`}</div>
+        ${ativos.map((r) => cartao(r, c, { somenteVer })).join("") || `<p class="vazio">Nenhuma reserva ativa neste dia.</p>`}
+        ${outros.length ? `<details class="track-itens"><summary>Recusadas, canceladas e concluídas (${outros.length})</summary>${outros.map((r) => cartao(r, c, { somenteVer })).join("")}</details>` : ""}
       </section>
     </div>`;
-  $$("[data-d]", el).forEach((b) => (b.onclick = () => { estado.dia = b.dataset.d; abaReservas(el, { usuario }); }));
-  $$("[data-mm]", el).forEach((b) => (b.onclick = () => { const d = new Date(estado.ano, estado.mes + +b.dataset.mm, 1); estado.ano = d.getFullYear(); estado.mes = d.getMonth(); abaReservas(el, { usuario }); }));
-  $("[data-hoje]", el).onclick = () => { selecionarDiaReservas(hoje()); abaReservas(el, { usuario }); };
-  $("#rsNova", el).onclick = () => formReserva(null, usuario);
+  $$("[data-d]", el).forEach((b) => (b.onclick = () => { estado.dia = b.dataset.d; abaReservas(el, { usuario, somenteVer }); }));
+  $$("[data-mm]", el).forEach((b) => (b.onclick = () => { const d = new Date(estado.ano, estado.mes + +b.dataset.mm, 1); estado.ano = d.getFullYear(); estado.mes = d.getMonth(); abaReservas(el, { usuario, somenteVer }); }));
+  $("[data-hoje]", el).onclick = () => { selecionarDiaReservas(hoje()); abaReservas(el, { usuario, somenteVer }); };
+  if ($("#rsNova", el)) $("#rsNova", el).onclick = () => formReserva(null, usuario);
   $$("[data-ra]", el).forEach((b) => (b.onclick = async () => {
     const r = todas().find((x) => x.id === b.dataset.id);
     if (!r) return;
@@ -120,6 +134,7 @@ export function abaReservas(el, { usuario } = {}) {
       if (a === "aceitar") await aceitarReserva(r, usuario);
       else if (a === "recusar") await recusarReserva(r, usuario);
       else if (a === "editar") formReserva(r, usuario);
+      else if (a === "mesa") await trocarMesaReserva(r);
       else if (a === "chegou") { await store.salvar("reservas", r.id, { status: "concluida", concluidaEm: Date.now() }); toast("Marcada como compareceu", "bom"); }
       else if (a === "naoveio") { if (await confirmar("Não veio?", `Marcar que ${r.nome} não veio. A mesa volta a ficar livre.`, { ok: "Não veio" })) await store.salvar("reservas", r.id, { status: "nao_veio" }); }
       else if (a === "cancelar") { if (await confirmar("Cancelar reserva", `Cancelar a reserva de ${r.nome} (${r.hora})?`, { ok: "Cancelar reserva", perigo: true })) { await store.salvar("reservas", r.id, { status: "cancelada", canceladaEm: Date.now() }); toast("Reserva cancelada"); } }
@@ -140,6 +155,7 @@ function formReserva(r, usuario) {
     <div class="chips quebra" id="rSlots" role="group" aria-label="Horários livres"></div>
     <div id="rAviso"></div>
     ${combos.length ? `<label class="f" for="rC">Combo de confraternização</label><select class="in" id="rC"><option value="">Sem combo</option>${combos.map((x) => `<option ${r?.combo === x.nome ? "selected" : ""}>${esc(x.nome)}</option>`).join("")}</select>` : ""}
+    <label class="f" for="rM">Mesa(s) <small class="muted">(opcional, dá para definir depois)</small></label><input class="in" id="rM" maxlength="40" value="${esc(r?.mesaNum || "")}" placeholder="Ex.: 20 ou 20, 21, 22">
     <label class="f" for="rO">Observação</label><input class="in" id="rO" maxlength="200" value="${esc(r?.obs || "")}" placeholder="Ex.: aniversário, cadeirinha de bebê">
     <div class="err" id="err"></div><button class="btn ok cheio grande" id="rSalva">${r ? "Salvar alteração" : "Salvar reserva"}</button></div>`, { largo: true });
   const dados = () => ({ data: $("#rD", s).value, hora: $("#rH", s).value, pessoas: parseInt($("#rP", s).value, 10) || 0 });
@@ -161,7 +177,7 @@ function formReserva(r, usuario) {
     const v = cabe(todas(), { ...d, ignorarId: r?.id }, c, SEM_PRAZO);
     if (!v.ok && !(await confirmar("Não bate com as mesas", `${v.motivo} Salvar mesmo assim?`, { ok: "Salvar mesmo assim" }))) return;
     ev.currentTarget.disabled = true;
-    const doc = { nome, telefone: tel, ...d, combo: $("#rC", s)?.value || "", obs: $("#rO", s).value.trim(), mesasNecessarias: mesasPara(d.pessoas, c), duracaoMin: c.duracaoMin };
+    const doc = { nome, telefone: tel, ...d, combo: $("#rC", s)?.value || "", obs: $("#rO", s).value.trim(), mesaNum: $("#rM", s).value.trim(), mesasNecessarias: mesasPara(d.pessoas, c), duracaoMin: c.duracaoMin };
     try {
       if (r) await store.salvar("reservas", r.id, doc);
       else await store.criar("reservas", { ...doc, status: "confirmada", origem: "equipe", criadoEm: Date.now(), confirmadoEm: Date.now(), confirmadoPor: usuario?.nome || "" });
@@ -179,6 +195,7 @@ export function iniciarAvisoReservas(usuario, irParaReservas) {
   const vistos = new Set();
   let adiadoAte = 0, trabalhando = false;
   const checar = () => {
+    if (trabalhando) return; // está perguntando a mesa/motivo: não redesenha por cima
     const p = reservasPendentes().sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
     const novas = p.filter((r) => !vistos.has(r.id));
     novas.forEach((r) => vistos.add(r.id));
@@ -204,6 +221,7 @@ export function iniciarAvisoReservas(usuario, irParaReservas) {
     el.hidden = false;
     $$("[data-rp]", el).forEach((b) => (b.onclick = async () => {
       if (trabalhando) return; trabalhando = true;
+      el.hidden = true; // o pop-up fica por cima de tudo: some enquanto pergunta a mesa / o motivo
       try {
         const a = b.dataset.rp;
         if (a === "aceitar") await aceitarReserva(r, usuario);

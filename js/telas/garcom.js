@@ -1,17 +1,21 @@
 // App do garçom: mesas, comandas pelo número do cartão e lançamento de itens.
-import { $, $$, esc, brl, hora, toast, erro, pedirTexto, confirmar, abrirSheet, fecharSheet, cabecalhoSheet, rodapeMarca } from "../ui.js";
+import { $, $$, esc, brl, hora, hoje, toast, erro, pedirTexto, confirmar, abrirSheet, fecharSheet, cabecalhoSheet, rodapeMarca } from "../ui.js";
 import { D, loja, aoMudar, situacaoMesa, comandasDaMesa, comandaAberta, abrirComanda, lancarItens, pedirConta, imprimirConta, subtotal, trocarMesa, rotuloComanda, cancelarItem, cancelarComanda, baseServico } from "../regras.js";
 import { seletorProdutos, linhaItem } from "./seletor.js";
 import { editarItem, editarLancado } from "./item.js";
 import { receber } from "./pagamento.js";
 import { abrirConta, trocarMesaUI } from "./conta.js";
+import { abaReservas } from "./reservas-ui.js";
+import { store } from "../store.js";
 
 export function telaGarcom(raiz, usuario, sair) {
   // nova: comanda acabou de ser aberta e talvez ainda não esteja na lista (ex.: sem internet)
-  const V = { mesa: null, comanda: null, rascunho: [], nova: null };
+  const V = { mesa: null, comanda: null, rascunho: [], nova: null, reservas: false };
+  let pararRes = null; // leitura das reservas: só liga enquanto o garçom está olhando a aba Reservas (poupa leituras do banco)
   const comandaAtual = () => D.abertos.find((x) => x.id === V.comanda) || (V.nova?.id === V.comanda ? V.nova : null);
 
   const desenhar = () => {
+    if (V.reservas) return desenharReservas();
     if (V.comanda) return desenharLancar();
     if (V.mesa != null) return desenharMesa();
     desenharMesas();
@@ -33,14 +37,32 @@ export function telaGarcom(raiz, usuario, sair) {
     raiz.innerHTML = `${topo()}<div class="g-wrap">
       <div class="g-titulo"><h2>Mesas</h2>
         <form class="busca-com" id="buscaCom"><input class="in" id="numCom" inputmode="numeric" placeholder="Comanda nº" aria-label="Número da comanda"><button class="btn pri sm">Ir</button></form></div>
+      <button class="btn sec cheio" id="irRes">📅 Reservas</button>
       <div class="legenda"><span class="m-livre">Livre</span><span class="m-ocupada">Ocupada</span><span class="m-conta">Pediu a conta</span></div>
       <div class="mesas">${Array.from({ length: n }, (_, i) => {
         const m = i + 1, s = situacaoMesa(m);
         return `<button class="mesa m-${s.status}" data-m="${m}"><b>${m}</b><small>${s.status === "livre" ? "Livre" : s.status === "conta" ? "Conta" : brl(s.total)}</small></button>`;
       }).join("")}</div>${rodapeMarca()}</div>`;
     ligarTopo();
+    $("#irRes", raiz).onclick = () => {
+      V.reservas = true;
+      if (D.leve && !pararRes) { // celular do garçom: lê só as reservas de hoje para frente
+        pararRes = store.ouvir("reservas", (docs) => { D.reservas = docs; D.reservasErro = ""; if (V.reservas) desenhar(); }, ["data", ">=", hoje()],
+          (msg) => { D.reservasErro = String(msg || "erro"); if (V.reservas) desenhar(); });
+      }
+      desenhar();
+    };
     $$("[data-m]", raiz).forEach((b) => (b.onclick = () => { V.mesa = +b.dataset.m; desenhar(); }));
     $("#buscaCom", raiz).onsubmit = (e) => { e.preventDefault(); const v = $("#numCom", raiz).value.trim(); if (v) irParaComanda(v); };
+  }
+
+  // Reservas: o garçom só olha (dias, horários e a mesa que a equipe definiu); quem aceita e muda é o caixa.
+  function desenharReservas() {
+    raiz.innerHTML = `${topo()}<div class="g-wrap"><div class="g-cab"><button class="btn sec sm" id="voltar">‹ Mesas</button><h2>Reservas</h2></div>
+      <div id="rsGarcom"></div>${rodapeMarca()}</div>`;
+    ligarTopo();
+    $("#voltar", raiz).onclick = () => { V.reservas = false; pararRes?.(); pararRes = null; desenhar(); };
+    abaReservas($("#rsGarcom", raiz), { usuario, somenteVer: true });
   }
 
   // Garçons ativos; quem está logado vem primeiro.
@@ -219,7 +241,7 @@ export function telaGarcom(raiz, usuario, sair) {
     desenhar();
   });
   desenhar();
-  return parar;
+  return () => { parar(); pararRes?.(); };
 }
 
 export const servicoDe = (cs) => {

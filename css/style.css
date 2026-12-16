@@ -442,3 +442,5 @@ html,body{max-width:100%;overflow-x:clip}
 .rs-pop-quando{font-family:var(--disp);font-size:1.45rem}.rs-pop-quando::first-letter{text-transform:uppercase}
 .rs-pop-a{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 18px}
 .rs-pop-b{display:flex;gap:8px;justify-content:center;padding:12px 18px 16px;flex-wrap:wrap}
+.rs-mesa{font-weight:800;color:var(--ink)}.rs-mesa.sem{color:var(--warn);font-weight:700}
+.combo-falta{display:block;color:var(--warn);font-weight:800}

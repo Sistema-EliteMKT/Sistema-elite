@@ -2,7 +2,8 @@
 // Usada pelo cardápio do cliente, pelo garçom e pelo caixa.
 // onde: "mesa" (garçom/comanda) ou "delivery" (cardápio online, entrega, retirada, balcão).
 import { $, $$, esc, brl, abrirSheet, fecharSheet, cabecalhoSheet, numero, valorCampo, toast, erro } from "../ui.js";
-import { D, loja, categoria, setorDe, produto, vendeEm, alterarItem, naoImprime, naoCobraServico, leveJunto } from "../regras.js";
+import { D, loja, categoria, setorDe, produto, vendeEm, alterarItem, lancarItens, naoImprime, naoCobraServico, leveJunto } from "../regras.js";
+import { completarCombo } from "./combos.js";
 
 const grupo = (p) => categoria(p.cat)?.grupoPizza || "";
 // Meio a meio vale entre qualquer pizza (salgada com doce também).
@@ -174,6 +175,7 @@ export function montarItem(p, aoAdicionar, { onde = "", rapido = false, inicial 
 // Botão "Editar": reabre a janela do item com as escolhas feitas; aoSalvar recebe o item novo.
 export function editarItem(item, onde, aoSalvar, { cliente = false } = {}) {
   const p = produto(item.produtoId);
+  if (item.combo) return toast("Para completar ou mudar o combo, envie o pedido e toque em Editar no combo, na conta da mesa.");
   if (!p) return;
   // Item com preço da promoção ("Leve junto"): editar não volta para o preço normal do produto.
   const salvar = item.unitFixo ? (novo) => aoSalvar({ ...novo, unit: item.unit, unitFixo: true, det: item.det }) : aoSalvar;
@@ -186,8 +188,10 @@ export function editarLancado(pedido, item, quem, onde, aoFim = () => {}) {
   const des = () => {
     const s = abrirSheet(`${cabecalhoSheet("Alterar item", loja().imprimirAlteracao === true ? "Já foi para a produção: se mudar o pedido, sai um papel ALTERADO no setor" : "A mudança fica registrada no sistema (não imprime papel novo)")}<div class="sh-b">
       <div class="cl"><div class="n"><b>${esc(rasc.nome)}</b>${(rasc.det || []).map((d) => `<small>${esc(d)}</small>`).join("")}${rasc.obs ? `<small class="obs">Obs: ${esc(rasc.obs)}</small>` : ""}</div></div>
-      <button class="btn sec cheio" id="esc">Mudar sabores, borda, adicionais ou observação</button>
-      <div class="opts dois"><div><label class="f">Quantidade</label><div class="qtd"><button id="qm" aria-label="Diminuir">−</button><span id="qv">${rasc.qtd}</span><button id="qp" aria-label="Aumentar">+</button></div></div>
+      ${item.combo
+        ? (item.comboFaltam ? `<button class="btn pri cheio" id="cbCompl">Escolher o que falta</button>` : `<small class="muted">Combo completo. Para trocar um sabor, use o Editar da própria pizza.</small>`)
+        : `<button class="btn sec cheio" id="esc">Mudar sabores, borda, adicionais ou observação</button>`}
+      <div class="opts dois" ${item.combo ? "hidden" : ""}><div><label class="f">Quantidade</label><div class="qtd"><button id="qm" aria-label="Diminuir">−</button><span id="qv">${rasc.qtd}</span><button id="qp" aria-label="Aumentar">+</button></div></div>
         <div><label class="f" for="vu">Valor de cada (R$)</label><input class="in" id="vu" inputmode="decimal" value="${valorCampo(rasc.unit)}"></div></div>
       ${item.unitOriginal != null || Number(rasc.unit) !== Number(item.unit) ? `<small class="muted">Valor original: ${brl(item.unitOriginal ?? item.unit)}</small>` : ""}
       <div class="sum"><div class="t"><span>Total do item</span><span id="tot">${brl(rasc.unit * rasc.qtd)}</span></div></div>
@@ -197,10 +201,20 @@ export function editarLancado(pedido, item, quem, onde, aoFim = () => {}) {
     $("#qm", s).onclick = () => { if (rasc.qtd > 1) { rasc.qtd--; tot(); } };
     $("#qp", s).onclick = () => { rasc.qtd++; tot(); };
     $("#vu", s).oninput = tot;
-    $("#esc", s).onclick = () => {
+    if ($("#esc", s)) $("#esc", s).onclick = () => {
       tot();
       editarItem(rasc, onde, (novo) => { rasc = { ...rasc, ...novo }; des(); });
     };
+    // Combo lançado com sabores "para depois": escolhe o que faltou, lança os itens novos e atualiza a linha do combo.
+    if ($("#cbCompl", s)) $("#cbCompl", s).onclick = () => completarCombo(item, async ({ filhos, faltam, det }) => {
+      try {
+        await lancarItens(pedido.id, filhos, quem);
+        const { produtoId, setor, qtd, unit, nome, obs, escolhas } = item;
+        await alterarItem(pedido.id, item.key, { produtoId, setor, qtd, unit, nome, det, comboFaltam: faltam, obs: obs || "", escolhas: escolhas || null }, quem);
+        toast("Combo completado ✓", "bom");
+        aoFim();
+      } catch (e) { erro(e); }
+    }, { onde });
     $("#ok", s).onclick = async (ev) => {
       tot();
       if (!(rasc.unit >= 0)) return ($("#err", s).textContent = "Valor inválido.");

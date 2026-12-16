@@ -25,41 +25,60 @@ const refris2L = () => D.produtos.filter((p) => p.ativo !== false && /\b2\s*l\b|
 export const itemCombo = (c) => `<button class="it" data-combo="${esc(c.id)}"><span class="n"><b>🎉 ${esc(c.nome)}</b><small>${c.pizzas} pizzas à escolha${c.refris ? ` + ${c.refris} refrigerantes 2L` : ""}</small></span>
   <span class="p">${brl(c.preco)}</span><span class="plus" aria-hidden="true">+</span></button>`;
 
-export function montarCombo(c, aoAdicionar, { onde = "mesa" } = {}) {
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+const textoFalta = (f) => [f.pizzas > 0 ? plural(f.pizzas, "pizza", "pizzas") : "", f.refris > 0 ? plural(f.refris, "refrigerante", "refrigerantes") : ""].filter(Boolean).join(" e ");
+const LINHA_FALTA = "⏳ Falta escolher: ";
+
+// Completar combo já lançado (ex.: a mesa pediu 3 pizzas e 2 refrigerantes primeiro): escolhe só o que faltava.
+// aoFim({ filhos, faltam, det }): quem chama lança os itens novos e atualiza a linha do combo.
+export function completarCombo(cab, aoFim, { onde = "mesa" } = {}) {
+  const c = { id: cab.combo, nome: cab.nome, pizzas: cab.comboFaltam?.pizzas || 0, refris: cab.comboFaltam?.refris || 0, preco: cab.unit };
+  montarCombo(c, null, { onde, completar: cab, aoFim });
+}
+
+export function montarCombo(c, aoAdicionar, { onde = "mesa", completar = null, aoFim = null } = {}) {
   const pizzas = pizzasDoCombo(onde), refris = refris2L();
   const opcoes = (lista, vazio) => `<option value="">${vazio}</option>` + [...new Set(lista.map((p) => categoria(p.cat)?.nome || ""))].map((cat) =>
     `<optgroup label="${esc(cat)}">${lista.filter((p) => (categoria(p.cat)?.nome || "") === cat).map((p) => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join("")}</optgroup>`).join("");
-  const s = abrirSheet(`${cabecalhoSheet(`🎉 ${c.nome}`, `${c.pizzas} pizzas grandes (até ${brl(cfg().precoMax)})${c.refris ? ` + ${c.refris} refrigerantes 2L` : ""} · ${brl(c.preco)}`)}<div class="sh-b combo">
-    <div class="grp">Pizzas <small>escolha o sabor de cada uma</small></div>
+  const s = abrirSheet(`${cabecalhoSheet(`🎉 ${c.nome}`, completar ? `Escolha o que faltava: ${textoFalta({ pizzas: c.pizzas, refris: c.refris })}` : `${c.pizzas} pizzas grandes (até ${brl(cfg().precoMax)})${c.refris ? ` + ${c.refris} refrigerantes 2L` : ""} · ${brl(c.preco)}`)}<div class="sh-b combo">
+    ${c.pizzas > 0 ? `<div class="grp">Pizzas <small>escolha o sabor de cada uma, ou deixe para depois</small></div>` : ""}
     ${Array.from({ length: c.pizzas }, (_, i) => `<div class="combo-lin"><b>${i + 1}ª</b><div class="combo-sab">
-      <select class="in" data-pz="${i}" aria-label="Sabor da pizza ${i + 1}">${opcoes(pizzas, "Escolher sabor…")}</select>
+      <select class="in" data-pz="${i}" aria-label="Sabor da pizza ${i + 1}">${opcoes(pizzas, "Escolher depois…")}</select>
       <label class="combo-meio"><input type="checkbox" data-mm="${i}"> meio a meio</label>
       <select class="in" data-pz2="${i}" hidden aria-label="2º sabor da pizza ${i + 1}">${opcoes(pizzas, "2º sabor…")}</select></div></div>`).join("")}
-    ${c.refris ? `<div class="grp">Refrigerantes 2L</div>
-    ${Array.from({ length: c.refris }, (_, i) => `<div class="combo-lin"><b>${i + 1}º</b><select class="in" data-rf="${i}" aria-label="Refrigerante ${i + 1}">${opcoes(refris, "Escolher refrigerante…")}</select></div>`).join("")}` : ""}
+    ${c.refris ? `<div class="grp">Refrigerantes 2L <small>pode deixar para depois</small></div>
+    ${Array.from({ length: c.refris }, (_, i) => `<div class="combo-lin"><b>${i + 1}º</b><select class="in" data-rf="${i}" aria-label="Refrigerante ${i + 1}">${opcoes(refris, "Escolher depois…")}</select></div>`).join("")}` : ""}
     <label class="f" for="cObs">Observação</label><input class="in" id="cObs" maxlength="120" placeholder="Ex.: servir tudo junto às 20h">
     <div class="err" id="err"></div>
-    <button class="btn pri cheio grande" id="cAdd"><span>Adicionar combo</span><span>${brl(c.preco)}</span></button></div>`, { nivel: 2, largo: true });
+    <button class="btn pri cheio grande" id="cAdd">${completar ? "<span>Adicionar o que faltava</span>" : `<span>Adicionar combo</span><span>${brl(c.preco)}</span>`}</button></div>`, { nivel: 2, largo: true });
   $$("[data-mm]", s).forEach((x) => (x.onchange = () => { $(`[data-pz2="${x.dataset.mm}"]`, s).hidden = !x.checked; }));
   let foi = false;
   $("#cAdd", s).onclick = () => {
     const prod = (id) => D.produtos.find((p) => p.id === id);
     const esc1 = $$("[data-pz]", s).map((x) => ({ p: prod(x.value), meio: $(`[data-mm="${x.dataset.pz}"]`, s).checked, p2: prod($(`[data-pz2="${x.dataset.pz}"]`, s).value) }));
     const rfs = $$("[data-rf]", s).map((x) => prod(x.value));
-    const falta = esc1.findIndex((e) => !e.p || (e.meio && !e.p2));
-    if (falta >= 0) return ($("#err", s).textContent = `Escolha o sabor da ${falta + 1}ª pizza.`);
-    if (rfs.some((r) => !r)) return ($("#err", s).textContent = "Escolha todos os refrigerantes.");
+    // Pizza sem sabor ou refrigerante sem escolha = "escolher depois" (fica anotado no combo).
+    const meioSem = esc1.findIndex((e) => e.p && e.meio && !e.p2);
+    if (meioSem >= 0) return ($("#err", s).textContent = `Escolha o 2º sabor da ${meioSem + 1}ª pizza (meio a meio).`);
+    const pizzasOk = esc1.filter((e) => e.p), rfsOk = rfs.filter(Boolean);
+    const faltam = { pizzas: c.pizzas - pizzasOk.length, refris: c.refris - rfsOk.length };
+    if (completar && !pizzasOk.length && !rfsOk.length) return ($("#err", s).textContent = "Escolha pelo menos um item para adicionar.");
     if (foi) return; foi = true;
     const obs = $("#cObs", s).value.trim();
     const marca = `do ${c.nome}`;
-    const resumo = [...esc1.map((e) => `• Pizza ${e.meio ? `${e.p.nome} / ${e.p2.nome}` : e.p.nome}`), ...rfs.map((r) => `• ${r.nome}`)];
+    const resumo = [...pizzasOk.map((e) => `• Pizza ${e.meio ? `${e.p.nome} / ${e.p2.nome}` : e.p.nome}`), ...rfsOk.map((r) => `• ${r.nome}`)];
+    const linhaFalta = faltam.pizzas > 0 || faltam.refris > 0 ? [LINHA_FALTA + textoFalta(faltam)] : [];
     // Linha que cobra o combo: não imprime (quem prepara recebe cada pizza/refri no papel do setor).
-    const cab = { produtoId: `combo-${c.id}`, setor: "cozinha", qtd: 1, obs, nome: c.nome, det: resumo, unit: Number(c.preco), unitFixo: true, semImpressao: true, combo: c.id, escolhas: null };
+    const cab = { produtoId: `combo-${c.id}`, setor: "cozinha", qtd: 1, obs, nome: c.nome, det: [...resumo, ...linhaFalta], unit: Number(c.preco), unitFixo: true, semImpressao: true, combo: c.id, comboFaltam: linhaFalta.length ? faltam : null, escolhas: null };
     const filhos = [
-      ...esc1.map((e) => criar(e.p, { segundo: e.meio ? e.p2 : null, obs })),
-      ...rfs.map((r) => criar(r, {})),
+      ...pizzasOk.map((e) => criar(e.p, { segundo: e.meio ? e.p2 : null, obs })),
+      ...rfsOk.map((r) => criar(r, {})),
     ].map((i) => ({ ...i, unit: 0, unitFixo: true, comboDe: c.id, det: [...i.det, marca] }));
     fecharSheet();
+    if (completar) { // junta com o que já estava na linha do combo (sem a linha "Falta escolher")
+      const antes = (completar.det || []).filter((d) => !String(d).startsWith(LINHA_FALTA));
+      return aoFim({ filhos, faltam: linhaFalta.length ? faltam : null, det: [...antes, ...resumo, ...linhaFalta] });
+    }
     aoAdicionar(cab);
     filhos.forEach((i) => aoAdicionar(i));
   };
