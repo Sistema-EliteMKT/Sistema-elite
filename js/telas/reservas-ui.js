@@ -248,7 +248,6 @@ export function cardReservasConfig(el) {
       <div class="sum"><div><span>Situação</span><span>${c.ativo ? "Ligado" : "Desligado"}</span></div>
         <div><span>Mesas liberadas para reserva</span><span>${c.mesas} (${c.lugares} lugares cada)</span></div>
         <div><span>Horários</span><span>${c.inicio} às ${c.fim}, de ${c.passoMin} em ${c.passoMin} min</span></div>
-        <div><span>Cada reserva segura a mesa por</span><span>${c.duracaoMin} min</span></div>
         <div><span>Sem reserva às</span><span>${(c.diasFechados || []).map((d) => DIAS[d]).join(", ") || "—"}</span></div></div>
       <div class="linha-btn wrap"><button class="btn pri" id="rcEd">Editar reservas</button></div>`;
     $("#rcEd", el).onclick = editar;
@@ -261,8 +260,8 @@ export function cardReservasConfig(el) {
         <div><label class="f" for="cLu">Lugares por mesa</label><input class="in" id="cLu" type="number" min="1" inputmode="numeric" value="${c.lugares}"></div></div>
       <div class="opts dois"><div><label class="f" for="cIn">Primeiro horário</label><input class="in" id="cIn" type="time" value="${c.inicio}"></div>
         <div><label class="f" for="cFi">Último horário</label><input class="in" id="cFi" type="time" value="${c.fim}"></div></div>
-      <div class="opts dois"><div><label class="f" for="cPa">De quanto em quanto tempo (min)</label><select class="in" id="cPa">${[15, 30, 60].map((n) => `<option ${n === c.passoMin ? "selected" : ""}>${n}</option>`).join("")}</select></div>
-        <div><label class="f" for="cDu">Cada reserva segura a mesa por (min)</label><input class="in" id="cDu" type="number" min="30" step="15" inputmode="numeric" value="${c.duracaoMin}"></div></div>
+      <div class="opts dois"><div><label class="f" for="cPa">Horários de quanto em quanto tempo (min)</label><select class="in" id="cPa">${[15, 30, 60].map((n) => `<option ${n === c.passoMin ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+</div>
       <div class="opts dois"><div><label class="f" for="cAn">Para hoje, avisar com antecedência de (min)</label><input class="in" id="cAn" type="number" min="0" step="15" inputmode="numeric" value="${c.antecedenciaMin}"></div>
         <div><label class="f" for="cMx">Máximo de pessoas por reserva</label><input class="in" id="cMx" type="number" min="1" inputmode="numeric" value="${c.maxPessoas}"></div></div>
       <div class="grp">Dias sem reserva</div><div class="chips quebra">${DIAS.map((d, i) => `<button type="button" class="chip" data-dx="${i}" aria-pressed="${(c.diasFechados || []).includes(i)}">${d}</button>`).join("")}</div>
@@ -270,9 +269,9 @@ export function cardReservasConfig(el) {
     $$("[data-dx]", s).forEach((b) => (b.onclick = () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true")));
     $("#cSalva", s).onclick = async (ev) => {
       const n = (id) => Math.max(0, parseInt($("#" + id, s).value, 10) || 0);
-      const novo = { ativo: $("#cAt", s).checked, mesas: n("cMe"), lugares: n("cLu"), inicio: $("#cIn", s).value, fim: $("#cFi", s).value, passoMin: n("cPa"), duracaoMin: n("cDu"), antecedenciaMin: n("cAn"), maxPessoas: n("cMx"),
+      const novo = { ativo: $("#cAt", s).checked, mesas: n("cMe"), lugares: n("cLu"), inicio: $("#cIn", s).value, fim: $("#cFi", s).value, passoMin: n("cPa"), antecedenciaMin: n("cAn"), maxPessoas: n("cMx"),
         diasFechados: $$("[data-dx]", s).filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => +b.dataset.dx) };
-      if (!(novo.mesas >= 1 && novo.lugares >= 1 && novo.duracaoMin >= 30 && novo.maxPessoas >= 1)) return ($("#err", s).textContent = "Confira mesas, lugares, duração e máximo de pessoas.");
+      if (!(novo.mesas >= 1 && novo.lugares >= 1 && novo.maxPessoas >= 1)) return ($("#err", s).textContent = "Confira mesas, lugares e máximo de pessoas.");
       if (!novo.inicio || !novo.fim || novo.fim < novo.inicio) return ($("#err", s).textContent = "O último horário precisa ser depois do primeiro.");
       ev.currentTarget.disabled = true;
       try { await store.salvar("config", "loja", { reservas: novo }); fecharSheet(); toast("Reservas salvas ✓", "bom"); desenhar(); } catch (e) { erro(e); ev.currentTarget.disabled = false; }

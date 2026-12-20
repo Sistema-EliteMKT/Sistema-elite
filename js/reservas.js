@@ -8,13 +8,13 @@ export const RESERVA_PADRAO = {
   ativo: true,
   mesas: 20,          // mesas liberadas para reserva (o resto fica para quem chega sem reservar)
   lugares: 4,         // lugares por mesa (mesas se juntam para grupos)
-  duracaoMin: 120,    // tempo que a reserva segura a mesa
   inicio: "18:30", fim: "22:00", passoMin: 30, // primeiro e último horário que dá para reservar, de quanto em quanto tempo
   antecedenciaMin: 60, // para hoje: pelo menos 1 h de antecedência
   maxPessoas: 40,
   diasFechados: [],   // dias da semana sem reserva (0 = domingo … 6 = sábado)
 };
-export const cfgReservas = (lj) => ({ ...RESERVA_PADRAO, ...(lj?.reservas || {}) });
+// Reserva é só por horário: cada uma segura a mesa só no horário marcado (duração = intervalo entre os horários).
+export const cfgReservas = (lj) => { const c = { ...RESERVA_PADRAO, ...(lj?.reservas || {}) }; return { ...c, duracaoMin: Number(c.passoMin) || 30 }; };
 
 const min = (hhmm) => { const [h, m] = String(hhmm).split(":").map(Number); return h * 60 + (m || 0); };
 export const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -33,7 +33,7 @@ export function agoraBR(t = Date.now()) {
 // Mesas ocupadas pelas outras reservas em cada instante entre ini e fim; devolve o pico.
 export function picoOcupado(reservas, data, ini, fim, c, ignorarId) {
   const outras = reservas.filter((r) => r.data === data && SEGURA(r) && r.id !== ignorarId).map((r) => {
-    const a = min(r.hora), b = a + (Number(r.duracaoMin) || c.duracaoMin);
+    const a = min(r.hora), b = a + c.duracaoMin;
     return { a, b, n: Number(r.mesasNecessarias) || mesasPara(r.pessoas, c) };
   }).filter((r) => r.a < fim && ini < r.b);
   // O pico só muda quando alguma reserva começa: confere o início e cada começo dentro da janela.

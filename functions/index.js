@@ -177,7 +177,7 @@ REGRAS
 - Cada mensagem custa: responda tudo numa mensagem só, curta, sem mandar várias seguidas.
 
 PRIMEIRA MENSAGEM DA CONVERSA
-Cumprimente e mande o link do cardápio online: ${lj.linkCardapio || CARDAPIO_PADRAO} — diga que por lá é rapidinho escolher e pedir. Diga também que, se preferir, pode pedir por aqui mesmo. Se a loja estiver fechada, avise o horário que abre. Se o cliente insistir em pedir pelo WhatsApp, atenda normalmente.
+Cumprimente e mande o link do cardápio online: ${lj.linkCardapio || CARDAPIO_PADRAO} — diga que por lá é rapidinho escolher e pedir. Diga também que, se preferir, pode pedir por aqui mesmo. Se a loja estiver fechada, avise o horário que abre. Se o cliente insistir em pedir pelo WhatsApp e a loja estiver aberta, atenda normalmente.
 
 RESERVAS E CONFRATERNIZAÇÕES
 Reserva é para comer no salão. Peça: nome, data, horário, quantas pessoas e, se for grupo, se quer um combo de confraternização.
@@ -187,7 +187,7 @@ Reserva é para comer no salão. Peça: nome, data, horário, quantas pessoas e,
 - Se não houver mais mesa no horário, ofereça outro horário ou outro dia. Mudar ou cancelar uma reserva já feita: peça para ligar${lj.telefone ? ` no ${lj.telefone}` : ""}.`;
   const cardapioTxt = `CARDÁPIO PARA ENTREGA E RETIRADA (o código entre [colchetes] é para as ferramentas; não mostre ao cliente)\n${textoCardapio(cd)}\n\nBAIRROS E TAXA DE ENTREGA\n${textoEntrega(lj)}`;
   const agora = new Date().toLocaleString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  const status = `HOJE: ${agoraBR().dia} (${agora}). Situação da loja: ${st.texto}.${st.aberto ? "" : " A loja está FECHADA: tire dúvidas, mas avise que não dá para fazer pedido agora."}
+  const status = `HOJE: ${agoraBR().dia} (${agora}). Situação da loja: ${st.texto}.${st.aberto ? "" : " A loja está FECHADA AGORA: diga com educação \"Estamos fechados agora\" e quando abre. NÃO anote, NÃO monte e NÃO calcule pedido, e não existe pedido agendado nem para o dia seguinte: o cliente faz o pedido quando a loja abrir. Pode tirar dúvidas, falar do cardápio e de reservas."}
 Previsão: entrega ${previsao(lj, "entrega") || "a combinar"}, retirada ${previsao(lj, "retirada") || "a combinar"}.${lj.endereco ? ` Endereço da loja (retirada): ${lj.endereco}.` : ""}`;
   const combos = lj.combosAtivo !== false ? (lj.combos || COMBOS_PADRAO).filter((c) => c.ativo !== false && c.pizzas > 0) : [];
   const extra = [
@@ -331,6 +331,8 @@ async function usarFerramenta(nome, ent, ctx) {
       return `Pedido${p.numero ? ` nº ${p.numero}` : ""} das ${hora} (${p.tipo}): ${ETAPAS[p.status] || p.status}${pronto}.`;
     }).join("\n");
   }
+  // Fechado (inclusive depois da meia-noite): não monta nem calcula pedido, e não existe pedido agendado.
+  if (!statusOnline(cd.loja).aberto) return `ERRO: a loja está FECHADA agora (${statusOnline(cd.loja).texto}). Diga "Estamos fechados agora" e quando abre. Não existe pedido agendado: o cliente pede quando a loja abrir.`;
   const c = calcularPedido(cd, ent);
   if (nome === "calcular_pedido") return c.ok ? `OK\n${c.resumo}` : `ERRO:\n- ${c.erros.join("\n- ")}`;
 
