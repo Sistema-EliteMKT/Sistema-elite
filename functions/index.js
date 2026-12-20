@@ -27,7 +27,7 @@ const ATENDENTE_SO_PARA = defineString("ATENDENTE_SO_PARA", { default: "", descr
 
 const MODELO = "claude-haiku-5-5";
 const DIALOG = "https://waba-v2.360dialog.io";
-const PAUSA_HUMANO = 15 * 60e3; // equipe respondeu pelo celular: a IA fica quieta com esse cliente por 15 min
+const PAUSA_HUMANO = 5 * 60e3; // equipe respondeu pelo celular: a IA fica quieta com esse cliente por 5 min
 // Mesmos combos padrão de js/telas/combos.js (valem enquanto a equipe não salvar outros em Ajustes).
 const COMBOS_PADRAO = [
   { nome: "Combo 10 pessoas", pizzas: 4, refris: 2, preco: 320 },
