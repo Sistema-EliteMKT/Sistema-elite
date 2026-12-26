@@ -909,11 +909,13 @@ function linhasProducao(itens, opts) {
   return out;
 }
 
-function linhasItens(itens, { precos = false, espaco = 0 } = {}) {
+function linhasItens(itens, { precos = false, espaco = 0, espacoPizza = 0 } = {}) {
   const out = [];
   itens.forEach((i, k) => {
     // Espaço entre os itens (para a cozinha riscar com caneta marca-texto): linhas em branco antes do próximo.
-    if (espaco && k > 0) for (let n = 0; n < espaco; n++) out.push(L(""));
+    // espacoPizza: na via do delivery/retirada, só antes e depois de cada pizza (os outros itens seguem juntos).
+    const n = k > 0 ? Math.max(espaco, itemEhPizza(i) || itemEhPizza(itens[k - 1]) ? espacoPizza : 0) : 0;
+    for (let x = 0; x < n; x++) out.push(L(""));
     if (precos) out.push(L(lado(`${i.qtd}x ${i.nome}`, r$(i.unit * i.qtd))));
     else out.push(L(`${i.qtd}x ${i.nome}`, { b: true, g: true }));
     for (const d of i.det || []) out.push(L(`   ${d}`, { b: !precos }));
@@ -1040,7 +1042,7 @@ export function cupomEntrega(p) {
   const nItens = its.reduce((s, i) => s + i.qtd, 0);
   if (p.obs) linhas.push(...[SEP, L("*** OBSERVAÇÃO DO PEDIDO ***", { b: true, c: true }), L(p.obs, { b: true, g: true, c: true })]);
   if (p.descontoCupom) linhas.push(SEP, L(`*** ${rotuloCupom(p).toUpperCase()} ***`, { b: true, c: true }), L(`DESCONTO DE ${r$(p.descontoCupom)}`, { b: true, g: true, c: true }));
-  linhas.push(SEP, L(`ITENS (${nItens})`, { b: true }), ...linhasPorCategoria(its, { precos: true }));
+  linhas.push(SEP, L(`ITENS (${nItens})`, { b: true }), ...linhasPorCategoria(its, { precos: true, espacoPizza: 2 }));
   linhas.push(SEP, L(lado(`Itens (${nItens})`, r$(subtotal(p)))));
   if (p.desconto) linhas.push(L(lado("Desconto", "-" + r$(p.desconto))));
   if (p.descontoCupom) linhas.push(L(lado(rotuloCupom(p), "-" + r$(p.descontoCupom)), { b: true }));
