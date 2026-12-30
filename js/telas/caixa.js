@@ -16,6 +16,7 @@ import { garantirCupomNovo } from "./cupom-equipe.js";
 import { conferirPedidoOnline, excessoOnline, mesmoTelefone } from "../conferencia.js";
 import { abaPromocoes } from "./promocoes.js";
 import { barraOnline } from "./horario-ui.js";
+import { barraIA } from "./atendente-ia.js";
 import { pedidosAnteriores } from "./pedidos-anteriores.js";
 import { entregaPorRaio, localizador, kmTxt } from "../entrega.js";
 import { servicoDe } from "./garcom.js";
@@ -190,6 +191,7 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
       <div class="busca-ped"><input class="in" id="buscaPed" type="search" placeholder="🔎 Buscar pedido por nome, telefone, nº do pedido, comanda ou mesa" value="${esc(buscaPed)}" aria-label="Buscar pedido"><button class="btn ghost sm" id="diasAnt" style="margin-top:6px">📅 Pedidos de dias anteriores</button></div>
       ${resultado}
       <div id="barraOnline"></div>
+      <div id="barraIA"></div>
       <div class="novos-ped"><button class="btn pri grande" data-novo="entrega">🛵 Novo pedido · Delivery</button><button class="btn sec grande" data-novo="retirada">🥡 Novo pedido · Retirada</button><button class="btn ghost grande" data-novo="balcao">🧾 Balcão</button></div>
       ${q ? "" : `${botoesFiltro}<div class="colunas">
       ${col("Novos", por(["novo"]), "Nenhum.")}
@@ -197,6 +199,7 @@ export function telaCaixa(raiz, usuario, { sair, modoGarcom }) {
       ${col("Pronto / na rua", por(["pronto", "saiu"]), "Nenhum.")}
       ${col("Concluídos", feitos, "Nenhum ainda.")}</div>`}`;
     barraOnline($("#barraOnline", el));
+    barraIA($("#barraIA", el));
     $("#buscaPed", el).oninput = (e) => { buscaPed = e.target.value; abaPedidos(el); refocar(el, "#buscaPed"); };
     $("#diasAnt", el).onclick = () => pedidosAnteriores();
     $("#limparBusca", el) && ($("#limparBusca", el).onclick = () => { buscaPed = ""; abaPedidos(el); });

@@ -39,6 +39,7 @@ const COMBOS_PADRAO = [
 const CARDAPIO_PADRAO = "https://www.pizzariaamarilis.com.br/#/cardapio";
 const CONVERSA_EXPIRA = 3 * 3600e3; // 3 h parado: começa conversa nova
 const TRAVA = 90e3;
+const AVISO_PAUSA = "Olá! 😊 Hoje estamos fechados. Assim que voltarmos, será um prazer atender você. Obrigado!"; // igual a js/telas/atendente-ia.js
 
 // ------------------------------------------------------------ webhook
 export const whatsapp = onRequest(
@@ -115,7 +116,15 @@ async function receber(m, nomePerfil) {
   const pegou = await db.runTransaction(async (tx) => {
     const c = (await tx.get(ref)).data() || {};
     if ((c.humanoAte || 0) > Date.now()) return "humano";
-    if ((await cardapio()).loja.atendenteIA === false) return "desligada";
+    const lj = (await cardapio()).loja;
+    if (lj.atendenteIA === false) return "desligada";
+    // Pausada no painel: não chama a IA. Cada cliente recebe o aviso uma vez por dia (cada mensagem custa).
+    if (lj.iaPausa?.ativa) {
+      const vez = `${lj.iaPausa.em || 0}|${agoraBR().dia}`;
+      if (c.avisoPausa === vez) return "pausada";
+      tx.set(ref, { avisoPausa: vez }, { merge: true });
+      return { avisar: String(lj.iaPausa.texto || "").trim() || AVISO_PAUSA };
+    }
     const pend = [...(c.pendentes || []), msg];
     if ((c.ocupadoAte || 0) > Date.now()) { tx.set(ref, { pendentes: pend }, { merge: true }); return null; }
     tx.set(ref, { pendentes: [], ocupadoAte: Date.now() + TRAVA, ...(nomePerfil ? { nomePerfil } : {}) }, { merge: true });
@@ -124,6 +133,9 @@ async function receber(m, nomePerfil) {
   if (!pegou) return;
   if (pegou === "desligada") { logger.info("IA desligada nos Ajustes: não responde", { de: m.from }); return; }
   if (pegou === "humano") { logger.info("equipe atendendo este cliente: IA não responde", { de: m.from }); return; }
+
+  if (pegou === "pausada") { logger.info("IA pausada: cliente já recebeu o aviso de hoje", { de: m.from }); return; }
+  if (pegou.avisar) { logger.info("IA pausada: aviso enviado", { de: m.from }); await enviar(m.from, pegou.avisar); return; }
 
   let { conversa, pend } = pegou;
   try {
@@ -153,7 +165,7 @@ async function cardapio() {
   return cd;
 }
 
-function instrucoes(cd) {
+function instrucoes(cd, links = 0) {
   const lj = cd.loja;
   const st = statusOnline(lj);
   const formas = lj.formasPagamento || ["Dinheiro", "Pix", "Crédito", "Débito"];
@@ -162,10 +174,10 @@ function instrucoes(cd) {
 PEDIDO É PELO LINK (regra mais importante)
 - Link do cardápio online: ${lj.linkCardapio || CARDAPIO_PADRAO}
 - Quem quer pedir, ver cardápio, sabores ou preços: mande o link e diga que o pedido é feito por lá, rapidinho. NUNCA ofereça nem sugira pedir por aqui, e não pergunte "o que você gostaria de pedir?".
-- Se o cliente começar a ditar o pedido, não anote: mande o link de novo, com gentileza. Dúvida rápida (um preço, um sabor, a taxa do bairro): responda em uma linha e mande o link.
-- Só anote o pedido por aqui se, DEPOIS de receber o link, o cliente disser que não consegue ou não quer usar (link não abre, sem internet, tem dificuldade, prefere não usar). Aí siga COMO ANOTAR O PEDIDO, sem insistir mais.
+- Se o cliente começar a ditar o pedido, mande o link de novo, com gentileza. Dúvida rápida (um preço, um sabor, a taxa do bairro): responda em uma linha e mande o link.
+- ANOTE O PEDIDO POR AQUI, sem falar mais do link, assim que acontecer um destes: o cliente disser que não consegue, não quer usar o link ou prefere pedir por aqui (na hora, mesmo na primeira vez); ou o link já tiver ido em 3 mensagens (a contagem está no fim destas instruções) e ele continuar querendo pedir. Aproveite o que ele já escreveu antes, não peça para repetir.
 
-COMO ANOTAR O PEDIDO (só na exceção acima; seja DIRETO: o mínimo de mensagens e de palavras. Cliente que já sabe o que quer não precisa de explicação)
+COMO ANOTAR O PEDIDO (só nos casos acima; seja DIRETO: o mínimo de mensagens e de palavras. Cliente que já sabe o que quer não precisa de explicação)
 1. Entenda o que o cliente quer. Ajude a escolher pelo cardápio abaixo. Só venda o que está no cardápio. Nunca invente produto, sabor, preço ou promoção.
 2. JUNTE as perguntas numa mensagem só, em vez de uma por vez. Ex.: "Grande ou média? Inteira ou meio a meio? Entrega ou retirada?". Não pergunte o que o cliente já disse. Pizza: tamanho (grande ou média, se tiver) e inteira ou meio a meio (2 sabores, vale o preço do mais caro). Borda só se o cliente pedir.
 3. Entrega: peça tudo de uma vez: rua, número, bairro (da lista de entrega) e complemento/referência. Peça junto o nome e a forma de pagamento (${formas.join(", ")}). Dinheiro: pergunte o troco na mesma mensagem.
@@ -197,7 +209,8 @@ Reserva é para comer no salão. Peça: nome, data, horário, quantas pessoas e,
 - Se não houver mais mesa no horário, ofereça outro horário ou outro dia. Mudar ou cancelar uma reserva já feita: peça para ligar${lj.telefone ? ` no ${lj.telefone}` : ""}.`;
   const cardapioTxt = `CARDÁPIO PARA ENTREGA E RETIRADA (o código entre [colchetes] é para as ferramentas; não mostre ao cliente)\n${textoCardapio(cd)}\n\nBAIRROS E TAXA DE ENTREGA\n${textoEntrega(lj)}`;
   const agora = new Date().toLocaleString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  const status = `HOJE: ${agoraBR().dia} (${agora}). Situação da loja: ${st.texto}.${st.aberto ? "" : " A loja está FECHADA AGORA: diga com educação \"Estamos fechados agora\" e quando abre. NÃO anote, NÃO monte e NÃO calcule pedido, e não existe pedido agendado nem para o dia seguinte: o cliente faz o pedido quando a loja abrir. Pode tirar dúvidas, falar do cardápio e de reservas."}
+  const status = `LINK DO CARDÁPIO: já foi em ${links} mensagem(ns) desta conversa.${links >= 3 ? " Não mande mais: se o cliente quiser pedir e a loja estiver aberta, anote o pedido por aqui." : ""}
+HOJE: ${agoraBR().dia} (${agora}). Situação da loja: ${st.texto}.${st.aberto ? "" : " A loja está FECHADA AGORA: diga com educação \"Estamos fechados agora\" e quando abre. NÃO anote, NÃO monte e NÃO calcule pedido, e não existe pedido agendado nem para o dia seguinte: o cliente faz o pedido quando a loja abrir. Pode tirar dúvidas, falar do cardápio e de reservas."}
 Previsão: entrega ${previsao(lj, "entrega") || "a combinar"}, retirada ${previsao(lj, "retirada") || "a combinar"}.${lj.endereco ? ` Endereço da loja (retirada): ${lj.endereco}.` : ""}`;
   const combos = lj.combosAtivo !== false ? (lj.combos || COMBOS_PADRAO).filter((c) => c.ativo !== false && c.pizzas > 0) : [];
   const extra = [
@@ -381,27 +394,39 @@ async function usarFerramenta(nome, ent, ctx) {
 }
 
 // ------------------------------------------------------------ conversa com a IA
+// O "pensamento" da IA só vale dentro da mesma resposta (o prompt muda a cada mensagem, com a hora).
+// Nas mensagens antigas ele sai, senão a API recusa a conversa. Também sai a chamada de ferramenta que ficou
+// sem resultado (resposta cortada no meio): com ela a API recusa todas as mensagens seguintes deste cliente.
+function limparHistorico(historico) {
+  return historico.map((h, i) => {
+    if (h.role !== "assistant" || !Array.isArray(h.content)) return h;
+    const prox = historico[i + 1]?.content;
+    const comResultado = new Set((Array.isArray(prox) ? prox : []).filter((b) => b.type === "tool_result").map((b) => b.tool_use_id));
+    const c = h.content.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking" && (b.type !== "tool_use" || comResultado.has(b.id)));
+    return { ...h, content: c.length ? c : "(ok)" };
+  });
+}
+
+// Quantas mensagens do atendente com o link do cardápio já foram nesta conversa.
+const linksEnviados = (historico, link) => historico.filter((h) => h.role === "assistant" && (Array.isArray(h.content) ? h.content.some((b) => b.type === "text" && b.text.includes(link)) : String(h.content).includes(link))).length;
+
 async function atender(wa, conversa, novas, nomePerfil) {
   const cd = await cardapio();
   const velha = !conversa.ultimaEm || conversa.ultimaEm < Date.now() - CONVERSA_EXPIRA;
   let historico = [];
   if (!velha) try { historico = JSON.parse(conversa.historico || "[]"); } catch { historico = []; }
-  // O "pensamento" da IA só vale dentro da mesma resposta (o prompt muda a cada mensagem, com a hora).
-  // Nas mensagens antigas ele sai, senão a API recusa a conversa.
-  historico = historico.map((h) => {
-    if (h.role !== "assistant" || !Array.isArray(h.content)) return h;
-    const c = h.content.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking");
-    return { ...h, content: c.length ? c : "(ok)" };
-  });
+  historico = limparHistorico(historico);
   const intro = historico.length ? "" : `[Início de conversa. Nome no perfil do WhatsApp: ${nomePerfil || "não informado"}.]\n`;
   historico.push({ role: "user", content: intro + novas.map((n) => n.texto).join("\n") });
 
   const ia = new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() });
   const ctx = { cd, wa, conversa: velha ? {} : conversa, criou: null };
-  const sistema = instrucoes(cd);
+  const sistema = instrucoes(cd, linksEnviados(historico, cd.loja.linkCardapio || CARDAPIO_PADRAO));
   let resposta = "";
   for (let volta = 0; volta < 6; volta++) {
-    const r = await ia.messages.create({ model: MODELO, max_tokens: 700, system: sistema, tools: FERRAMENTAS, messages: historico });
+    // max_tokens inclui o "pensamento" da IA: baixo demais corta a resposta no meio. Só se paga o que ela usar.
+    const r = await ia.messages.create({ model: MODELO, max_tokens: 8000, system: sistema, tools: FERRAMENTAS, messages: historico });
+    if (r.stop_reason !== "tool_use" && r.stop_reason !== "end_turn") logger.warn("resposta da IA interrompida", { motivo: r.stop_reason });
     historico.push({ role: "assistant", content: r.content });
     const usos = r.content.filter((b) => b.type === "tool_use");
     if (r.stop_reason !== "tool_use" || !usos.length) {
